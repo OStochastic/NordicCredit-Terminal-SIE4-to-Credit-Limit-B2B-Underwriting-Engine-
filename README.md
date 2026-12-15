@@ -1,5 +1,7 @@
 # NordicCredit Terminal — SIE4-to-Credit-Limit B2B Underwriting Engine
 
+https://nordiccredit-terminal-sie4-to-credi.vercel.app
+
 Full-stack institutional B2B corporate card underwriting engine and web-based Credit Underwriting Terminal for Swedish companies (*Aktiebolag*).
 
 Ingest raw Swedish **SIE4 bookkeeping files (`.se` / `.si`)** via drag-and-drop or connect a live **Fortnox OAuth2** ledger (`GET /3/sie/4`) to deterministically reconstruct BAS 2024/2026 financial statements, calculate Swedish institutional credit ratios and Altman Z''-score, execute Knock-Out and Soft-Flag underwriting rules, run live stress tests, and export auditable JSON / HTML / PDF Credit Memos.
