@@ -22,8 +22,10 @@ class Settings(BaseSettings):
 
     fortnox_client_id: str = ""
     fortnox_client_secret: str = ""
-    fortnox_redirect_uri: str = "http://localhost:8000/api/fortnox/callback"
-    frontend_url: str = "http://localhost:3000"
+    # Leave blank to auto-derive from the active deployment origin (/api/fortnox/callback)
+    fortnox_redirect_uri: str = ""
+    # Leave blank on Vercel Services so OAuth redirects stay on the shared domain (same-origin)
+    frontend_url: str = ""
     database_path: str = Field(default_factory=_default_database_path)
     policy_max_limit_sek: float = 1_000_000.0
 
@@ -37,6 +39,27 @@ class Settings(BaseSettings):
         return self.database_path
 
     @property
+    def effective_frontend_url(self) -> str:
+        """Return configured FRONTEND_URL, same-origin empty prefix on Vercel, or localhost:3000 in local dev."""
+        if self.frontend_url.strip():
+            return self.frontend_url.strip().rstrip("/")
+        if os.getenv("VERCEL"):
+            return ""
+        return "http://localhost:3000"
+
+    def resolve_fortnox_redirect_uri(self, request_origin: str | None = None) -> str:
+        """Resolve Fortnox OAuth2 callback URL for standalone dev, vercel dev, previews, or production."""
+        if self.fortnox_redirect_uri.strip():
+            return self.fortnox_redirect_uri.strip()
+        if request_origin and request_origin.strip():
+            return f"{request_origin.strip().rstrip('/')}/api/fortnox/callback"
+        if prod_host := os.getenv("VERCEL_PROJECT_PRODUCTION_URL"):
+            return f"https://{prod_host.strip().rstrip('/')}/api/fortnox/callback"
+        if vercel_host := os.getenv("VERCEL_URL"):
+            return f"https://{vercel_host.strip().rstrip('/')}/api/fortnox/callback"
+        return "http://localhost:8000/api/fortnox/callback"
+
+    @property
     def fortnox_configured(self) -> bool:
         return bool(self.fortnox_client_id.strip() and self.fortnox_client_secret.strip())
 
@@ -46,8 +69,11 @@ class Settings(BaseSettings):
 
     @property
     def fixtures_dir(self) -> Path:
-        # Resolve repo-level fixtures/ directory reliably regardless of CWD
-        # backend/app/config.py -> parents[0]=app, parents[1]=backend, parents[2]=repo root
+        """Prefer fixtures bundled inside backend/app/fixtures (for isolated Vercel service builds),
+        falling back to repo-root fixtures/."""
+        in_package = Path(__file__).resolve().parent / "fixtures"
+        if in_package.is_dir():
+            return in_package
         return Path(__file__).resolve().parents[2] / "fixtures"
 
 

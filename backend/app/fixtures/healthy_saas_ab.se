@@ -1,0 +1,743 @@
+#FLAGGA 0
+#FORMAT PC8
+#SIETYP 4
+#PROGRAM "Fortnox Bokf”ring" 2026.1
+#GEN 20260115
+#FNAMN "NordicFlow SaaS AB"
+#ORGNR 559214-8821
+#RAR 0 20250101 20251231
+#RAR -1 20240101 20241231
+#KPTYP BAS2024
+#VALUTA SEK
+
+#KONTO 1220 "Inventarier och verktyg"
+#KONTO 1229 "Ackumulerade avskrivningar p† inventarier"
+#KONTO 1510 "Kundfordringar"
+#KONTO 1630 "Avr„kning f”r skatter och avgifter (skattekonto)"
+#KONTO 1790 "™vriga f”rutbetalda kostnader och upplupna int„kter"
+#KONTO 1930 "F”retagskonto / checkkonto / aff„rskonto"
+#KONTO 2081 "Aktiekapital"
+#KONTO 2091 "Balanserad vinst eller f”rlust"
+#KONTO 2110 "Periodiseringsfonder"
+#KONTO 2350 "Andra l†ngfristiga skulder till kreditinstitut"
+#KONTO 2440 "Leverant”rsskulder"
+#KONTO 2510 "Skatteskulder"
+#KONTO 2650 "Redovisningskonto f”r moms"
+#KONTO 2710 "Personalskatt"
+#KONTO 2730 "Lagstadgade sociala avgifter och s„rskild l”neskatt"
+#KONTO 2910 "Upplupna l”ner"
+#KONTO 2970 "F”rutbetalda int„kter"
+#KONTO 3011 "F”rs„ljning tj„nster inom Sverige, 25 % moms"
+#KONTO 4010 "Ink”p material och varor"
+#KONTO 5010 "Lokalhyra"
+#KONTO 5910 "Annonsering och marknadsf”ring"
+#KONTO 6540 "IT-tj„nster och programvaror"
+#KONTO 7010 "L”ner till tj„nstem„n"
+#KONTO 7510 "Lagstadgade sociala avgifter"
+#KONTO 7832 "Avskrivningar p† inventarier"
+#KONTO 8310 "R„nteint„kter fr†n oms„ttningstillg†ngar"
+#KONTO 8410 "R„ntekostnader f”r l†ngfristiga skulder"
+#KONTO 8910 "Skatt som belastar †rets resultat"
+
+#IB 0 1220 560000.00
+#IB 0 1229 -110000.00
+#IB 0 1510 660000.00
+#IB 0 1630 45000.00
+#IB 0 1790 145000.00
+#IB 0 1930 1900000.00
+#IB 0 2081 -500000.00
+#IB 0 2091 -850000.00
+#IB 0 2110 -250000.00
+#IB 0 2350 -260000.00
+#IB 0 2440 -240000.00
+#IB 0 2650 -190000.00
+#IB 0 2710 -140000.00
+#IB 0 2730 -160000.00
+#IB 0 2910 -140000.00
+#IB 0 2970 -470000.00
+
+#UB 0 1220 880000.00
+#UB 0 1229 -230000.00
+#UB 0 1510 840000.00
+#UB 0 1630 45000.00
+#UB 0 1790 145000.00
+#UB 0 1930 2966000.00
+#UB 0 2081 -500000.00
+#UB 0 2091 -300000.00
+#UB 0 2110 -250000.00
+#UB 0 2350 -260000.00
+#UB 0 2440 -264000.00
+#UB 0 2510 -290000.00
+#UB 0 2650 -190000.00
+#UB 0 2710 -140000.00
+#UB 0 2730 -160000.00
+#UB 0 2910 -140000.00
+#UB 0 2970 -470000.00
+
+#RES 0 3011 -12000000.00
+#RES 0 4010 1680000.00
+#RES 0 5010 780000.00
+#RES 0 5910 1080000.00
+#RES 0 6540 1020000.00
+#RES 0 7010 4080000.00
+#RES 0 7510 1284000.00
+#RES 0 7832 120000.00
+#RES 0 8310 -32000.00
+#RES 0 8410 16000.00
+#RES 0 8910 290000.00
+
+#VER A 1 20250105 "Kundfakturering SaaS-abonnemang 202501"
+{
+    #TRANS 1510 {} 1150000.00
+    #TRANS 3011 {} -920000.00
+    #TRANS 2650 {} -230000.00
+}
+#VER A 2 20250118 "Inbetalning kundfordringar 202501"
+{
+    #TRANS 1930 {} 1135000.00
+    #TRANS 1510 {} -1135000.00
+}
+#VER A 3 20250112 "Leverant”rsfakturor drift och molntj„nster 202501"
+{
+    #TRANS 4010 {} 128800.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 92200.00
+    #TRANS 2440 {} -461000.00
+}
+#VER A 4 20250122 "Betalning leverant”rsskulder 202501"
+{
+    #TRANS 2440 {} 459000.00
+    #TRANS 1930 {} -459000.00
+}
+#VER A 5 20250125 "L”neutbetalning och arbetsgivaravgifter 202501"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 6 20250127 "Moms- och arbetsgivardeklaration till Skatteverket 202501"
+{
+    #TRANS 2650 {} 137800.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -349800.00
+}
+#VER A 7 20250128 "Inbetalning skattekonto Skatteverket 202501"
+{
+    #TRANS 1630 {} 349800.00
+    #TRANS 1930 {} -349800.00
+}
+#VER A 8 20250128 "M†nadsavskrivning inventarier 202501"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 9 20250205 "Kundfakturering SaaS-abonnemang 202502"
+{
+    #TRANS 1510 {} 1168750.00
+    #TRANS 3011 {} -935000.00
+    #TRANS 2650 {} -233750.00
+}
+#VER A 10 20250218 "Inbetalning kundfordringar 202502"
+{
+    #TRANS 1930 {} 1153750.00
+    #TRANS 1510 {} -1153750.00
+}
+#VER A 11 20250212 "Leverant”rsfakturor drift och molntj„nster 202502"
+{
+    #TRANS 4010 {} 130900.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 92725.00
+    #TRANS 2440 {} -463625.00
+}
+#VER A 12 20250222 "Betalning leverant”rsskulder 202502"
+{
+    #TRANS 2440 {} 461625.00
+    #TRANS 1930 {} -461625.00
+}
+#VER A 13 20250225 "L”neutbetalning och arbetsgivaravgifter 202502"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 14 20250227 "Moms- och arbetsgivardeklaration till Skatteverket 202502"
+{
+    #TRANS 2650 {} 141025.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -353025.00
+}
+#VER A 15 20250228 "Inbetalning skattekonto Skatteverket 202502"
+{
+    #TRANS 1630 {} 353025.00
+    #TRANS 1930 {} -353025.00
+}
+#VER A 16 20250228 "M†nadsavskrivning inventarier 202502"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 17 20250305 "Kundfakturering SaaS-abonnemang 202503"
+{
+    #TRANS 1510 {} 1187500.00
+    #TRANS 3011 {} -950000.00
+    #TRANS 2650 {} -237500.00
+}
+#VER A 18 20250318 "Inbetalning kundfordringar 202503"
+{
+    #TRANS 1930 {} 1172500.00
+    #TRANS 1510 {} -1172500.00
+}
+#VER A 19 20250312 "Leverant”rsfakturor drift och molntj„nster 202503"
+{
+    #TRANS 4010 {} 133000.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 93250.00
+    #TRANS 2440 {} -466250.00
+}
+#VER A 20 20250322 "Betalning leverant”rsskulder 202503"
+{
+    #TRANS 2440 {} 464250.00
+    #TRANS 1930 {} -464250.00
+}
+#VER A 21 20250325 "L”neutbetalning och arbetsgivaravgifter 202503"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 22 20250327 "Moms- och arbetsgivardeklaration till Skatteverket 202503"
+{
+    #TRANS 2650 {} 144250.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -356250.00
+}
+#VER A 23 20250328 "Inbetalning skattekonto Skatteverket 202503"
+{
+    #TRANS 1630 {} 356250.00
+    #TRANS 1930 {} -356250.00
+}
+#VER A 24 20250328 "M†nadsavskrivning inventarier 202503"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 25 20250328 "Kvartalsr„nta f”retagskonto och kredit 202503"
+{
+    #TRANS 8410 {} 4000.00
+    #TRANS 1930 {} -4000.00
+}
+#VER A 26 20250328 "R„nteint„kt bankmedel 202503"
+{
+    #TRANS 1930 {} 8000.00
+    #TRANS 8310 {} -8000.00
+}
+#VER A 27 20250405 "Kundfakturering SaaS-abonnemang 202504"
+{
+    #TRANS 1510 {} 1206250.00
+    #TRANS 3011 {} -965000.00
+    #TRANS 2650 {} -241250.00
+}
+#VER A 28 20250418 "Inbetalning kundfordringar 202504"
+{
+    #TRANS 1930 {} 1191250.00
+    #TRANS 1510 {} -1191250.00
+}
+#VER A 29 20250412 "Leverant”rsfakturor drift och molntj„nster 202504"
+{
+    #TRANS 4010 {} 135100.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 93775.00
+    #TRANS 2440 {} -468875.00
+}
+#VER A 30 20250422 "Betalning leverant”rsskulder 202504"
+{
+    #TRANS 2440 {} 466875.00
+    #TRANS 1930 {} -466875.00
+}
+#VER A 31 20250425 "L”neutbetalning och arbetsgivaravgifter 202504"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 32 20250427 "Moms- och arbetsgivardeklaration till Skatteverket 202504"
+{
+    #TRANS 2650 {} 147475.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -359475.00
+}
+#VER A 33 20250428 "Inbetalning skattekonto Skatteverket 202504"
+{
+    #TRANS 1630 {} 359475.00
+    #TRANS 1930 {} -359475.00
+}
+#VER A 34 20250428 "M†nadsavskrivning inventarier 202504"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 35 20250505 "Kundfakturering SaaS-abonnemang 202505"
+{
+    #TRANS 1510 {} 1225000.00
+    #TRANS 3011 {} -980000.00
+    #TRANS 2650 {} -245000.00
+}
+#VER A 36 20250518 "Inbetalning kundfordringar 202505"
+{
+    #TRANS 1930 {} 1210000.00
+    #TRANS 1510 {} -1210000.00
+}
+#VER A 37 20250512 "Leverant”rsfakturor drift och molntj„nster 202505"
+{
+    #TRANS 4010 {} 137200.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 94300.00
+    #TRANS 2440 {} -471500.00
+}
+#VER A 38 20250522 "Betalning leverant”rsskulder 202505"
+{
+    #TRANS 2440 {} 469500.00
+    #TRANS 1930 {} -469500.00
+}
+#VER A 39 20250525 "L”neutbetalning och arbetsgivaravgifter 202505"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 40 20250527 "Moms- och arbetsgivardeklaration till Skatteverket 202505"
+{
+    #TRANS 2650 {} 150700.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -362700.00
+}
+#VER A 41 20250528 "Inbetalning skattekonto Skatteverket 202505"
+{
+    #TRANS 1630 {} 362700.00
+    #TRANS 1930 {} -362700.00
+}
+#VER A 42 20250528 "M†nadsavskrivning inventarier 202505"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 43 20250605 "Kundfakturering SaaS-abonnemang 202506"
+{
+    #TRANS 1510 {} 1243750.00
+    #TRANS 3011 {} -995000.00
+    #TRANS 2650 {} -248750.00
+}
+#VER A 44 20250618 "Inbetalning kundfordringar 202506"
+{
+    #TRANS 1930 {} 1228750.00
+    #TRANS 1510 {} -1228750.00
+}
+#VER A 45 20250612 "Leverant”rsfakturor drift och molntj„nster 202506"
+{
+    #TRANS 4010 {} 139300.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 94825.00
+    #TRANS 2440 {} -474125.00
+}
+#VER A 46 20250622 "Betalning leverant”rsskulder 202506"
+{
+    #TRANS 2440 {} 472125.00
+    #TRANS 1930 {} -472125.00
+}
+#VER A 47 20250625 "L”neutbetalning och arbetsgivaravgifter 202506"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 48 20250627 "Moms- och arbetsgivardeklaration till Skatteverket 202506"
+{
+    #TRANS 2650 {} 153925.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -365925.00
+}
+#VER A 49 20250628 "Inbetalning skattekonto Skatteverket 202506"
+{
+    #TRANS 1630 {} 365925.00
+    #TRANS 1930 {} -365925.00
+}
+#VER A 50 20250628 "M†nadsavskrivning inventarier 202506"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 51 20250628 "Kvartalsr„nta f”retagskonto och kredit 202506"
+{
+    #TRANS 8410 {} 4000.00
+    #TRANS 1930 {} -4000.00
+}
+#VER A 52 20250628 "R„nteint„kt bankmedel 202506"
+{
+    #TRANS 1930 {} 8000.00
+    #TRANS 8310 {} -8000.00
+}
+#VER A 53 20250705 "Kundfakturering SaaS-abonnemang 202507"
+{
+    #TRANS 1510 {} 1262500.00
+    #TRANS 3011 {} -1010000.00
+    #TRANS 2650 {} -252500.00
+}
+#VER A 54 20250718 "Inbetalning kundfordringar 202507"
+{
+    #TRANS 1930 {} 1247500.00
+    #TRANS 1510 {} -1247500.00
+}
+#VER A 55 20250712 "Leverant”rsfakturor drift och molntj„nster 202507"
+{
+    #TRANS 4010 {} 141400.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 95350.00
+    #TRANS 2440 {} -476750.00
+}
+#VER A 56 20250722 "Betalning leverant”rsskulder 202507"
+{
+    #TRANS 2440 {} 474750.00
+    #TRANS 1930 {} -474750.00
+}
+#VER A 57 20250725 "L”neutbetalning och arbetsgivaravgifter 202507"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 58 20250727 "Moms- och arbetsgivardeklaration till Skatteverket 202507"
+{
+    #TRANS 2650 {} 157150.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -369150.00
+}
+#VER A 59 20250728 "Inbetalning skattekonto Skatteverket 202507"
+{
+    #TRANS 1630 {} 369150.00
+    #TRANS 1930 {} -369150.00
+}
+#VER A 60 20250728 "M†nadsavskrivning inventarier 202507"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 61 20250805 "Kundfakturering SaaS-abonnemang 202508"
+{
+    #TRANS 1510 {} 1275000.00
+    #TRANS 3011 {} -1020000.00
+    #TRANS 2650 {} -255000.00
+}
+#VER A 62 20250818 "Inbetalning kundfordringar 202508"
+{
+    #TRANS 1930 {} 1260000.00
+    #TRANS 1510 {} -1260000.00
+}
+#VER A 63 20250812 "Leverant”rsfakturor drift och molntj„nster 202508"
+{
+    #TRANS 4010 {} 142800.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 95700.00
+    #TRANS 2440 {} -478500.00
+}
+#VER A 64 20250822 "Betalning leverant”rsskulder 202508"
+{
+    #TRANS 2440 {} 476500.00
+    #TRANS 1930 {} -476500.00
+}
+#VER A 65 20250825 "L”neutbetalning och arbetsgivaravgifter 202508"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 66 20250827 "Moms- och arbetsgivardeklaration till Skatteverket 202508"
+{
+    #TRANS 2650 {} 159300.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -371300.00
+}
+#VER A 67 20250828 "Inbetalning skattekonto Skatteverket 202508"
+{
+    #TRANS 1630 {} 371300.00
+    #TRANS 1930 {} -371300.00
+}
+#VER A 68 20250828 "M†nadsavskrivning inventarier 202508"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 69 20250905 "Kundfakturering SaaS-abonnemang 202509"
+{
+    #TRANS 1510 {} 1293750.00
+    #TRANS 3011 {} -1035000.00
+    #TRANS 2650 {} -258750.00
+}
+#VER A 70 20250918 "Inbetalning kundfordringar 202509"
+{
+    #TRANS 1930 {} 1278750.00
+    #TRANS 1510 {} -1278750.00
+}
+#VER A 71 20250912 "Leverant”rsfakturor drift och molntj„nster 202509"
+{
+    #TRANS 4010 {} 144900.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 96225.00
+    #TRANS 2440 {} -481125.00
+}
+#VER A 72 20250922 "Betalning leverant”rsskulder 202509"
+{
+    #TRANS 2440 {} 479125.00
+    #TRANS 1930 {} -479125.00
+}
+#VER A 73 20250925 "L”neutbetalning och arbetsgivaravgifter 202509"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 74 20250927 "Moms- och arbetsgivardeklaration till Skatteverket 202509"
+{
+    #TRANS 2650 {} 162525.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -374525.00
+}
+#VER A 75 20250928 "Inbetalning skattekonto Skatteverket 202509"
+{
+    #TRANS 1630 {} 374525.00
+    #TRANS 1930 {} -374525.00
+}
+#VER A 76 20250928 "M†nadsavskrivning inventarier 202509"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 77 20250928 "Kvartalsr„nta f”retagskonto och kredit 202509"
+{
+    #TRANS 8410 {} 4000.00
+    #TRANS 1930 {} -4000.00
+}
+#VER A 78 20250928 "R„nteint„kt bankmedel 202509"
+{
+    #TRANS 1930 {} 8000.00
+    #TRANS 8310 {} -8000.00
+}
+#VER A 79 20251005 "Kundfakturering SaaS-abonnemang 202510"
+{
+    #TRANS 1510 {} 1312500.00
+    #TRANS 3011 {} -1050000.00
+    #TRANS 2650 {} -262500.00
+}
+#VER A 80 20251018 "Inbetalning kundfordringar 202510"
+{
+    #TRANS 1930 {} 1297500.00
+    #TRANS 1510 {} -1297500.00
+}
+#VER A 81 20251012 "Leverant”rsfakturor drift och molntj„nster 202510"
+{
+    #TRANS 4010 {} 147000.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 96750.00
+    #TRANS 2440 {} -483750.00
+}
+#VER A 82 20251022 "Betalning leverant”rsskulder 202510"
+{
+    #TRANS 2440 {} 481750.00
+    #TRANS 1930 {} -481750.00
+}
+#VER A 83 20251025 "L”neutbetalning och arbetsgivaravgifter 202510"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 84 20251027 "Moms- och arbetsgivardeklaration till Skatteverket 202510"
+{
+    #TRANS 2650 {} 165750.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -377750.00
+}
+#VER A 85 20251028 "Inbetalning skattekonto Skatteverket 202510"
+{
+    #TRANS 1630 {} 377750.00
+    #TRANS 1930 {} -377750.00
+}
+#VER A 86 20251028 "M†nadsavskrivning inventarier 202510"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 87 20251105 "Kundfakturering SaaS-abonnemang 202511"
+{
+    #TRANS 1510 {} 1331250.00
+    #TRANS 3011 {} -1065000.00
+    #TRANS 2650 {} -266250.00
+}
+#VER A 88 20251118 "Inbetalning kundfordringar 202511"
+{
+    #TRANS 1930 {} 1316250.00
+    #TRANS 1510 {} -1316250.00
+}
+#VER A 89 20251112 "Leverant”rsfakturor drift och molntj„nster 202511"
+{
+    #TRANS 4010 {} 149100.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 97275.00
+    #TRANS 2440 {} -486375.00
+}
+#VER A 90 20251122 "Betalning leverant”rsskulder 202511"
+{
+    #TRANS 2440 {} 484375.00
+    #TRANS 1930 {} -484375.00
+}
+#VER A 91 20251125 "L”neutbetalning och arbetsgivaravgifter 202511"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 92 20251127 "Moms- och arbetsgivardeklaration till Skatteverket 202511"
+{
+    #TRANS 2650 {} 168975.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -380975.00
+}
+#VER A 93 20251128 "Inbetalning skattekonto Skatteverket 202511"
+{
+    #TRANS 1630 {} 380975.00
+    #TRANS 1930 {} -380975.00
+}
+#VER A 94 20251128 "M†nadsavskrivning inventarier 202511"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 95 20251205 "Kundfakturering SaaS-abonnemang 202512"
+{
+    #TRANS 1510 {} 1343750.00
+    #TRANS 3011 {} -1075000.00
+    #TRANS 2650 {} -268750.00
+}
+#VER A 96 20251218 "Inbetalning kundfordringar 202512"
+{
+    #TRANS 1930 {} 1328750.00
+    #TRANS 1510 {} -1328750.00
+}
+#VER A 97 20251212 "Leverant”rsfakturor drift och molntj„nster 202512"
+{
+    #TRANS 4010 {} 150500.00
+    #TRANS 5010 {} 65000.00
+    #TRANS 6540 {} 85000.00
+    #TRANS 5910 {} 90000.00
+    #TRANS 2650 {} 97625.00
+    #TRANS 2440 {} -488125.00
+}
+#VER A 98 20251222 "Betalning leverant”rsskulder 202512"
+{
+    #TRANS 2440 {} 486125.00
+    #TRANS 1930 {} -486125.00
+}
+#VER A 99 20251225 "L”neutbetalning och arbetsgivaravgifter 202512"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 100 20251227 "Moms- och arbetsgivardeklaration till Skatteverket 202512"
+{
+    #TRANS 2650 {} 171125.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -383125.00
+}
+#VER A 101 20251228 "Inbetalning skattekonto Skatteverket 202512"
+{
+    #TRANS 1630 {} 383125.00
+    #TRANS 1930 {} -383125.00
+}
+#VER A 102 20251228 "M†nadsavskrivning inventarier 202512"
+{
+    #TRANS 7832 {} 10000.00
+    #TRANS 1229 {} -10000.00
+}
+#VER A 103 20251228 "Kvartalsr„nta f”retagskonto och kredit 202512"
+{
+    #TRANS 8410 {} 4000.00
+    #TRANS 1930 {} -4000.00
+}
+#VER A 104 20251228 "R„nteint„kt bankmedel 202512"
+{
+    #TRANS 1930 {} 8000.00
+    #TRANS 8310 {} -8000.00
+}
+#VER A 105 20250520 "Beslutad aktieutdelning †rsst„mma"
+{
+    #TRANS 2091 {} 550000.00
+    #TRANS 1930 {} -550000.00
+}
+#VER A 106 20250615 "Ink”p kontors- och serverutrustning"
+{
+    #TRANS 1220 {} 320000.00
+    #TRANS 1930 {} -320000.00
+}
+#VER A 107 20251231 "Ber„knad bolagsskatt 20,6 % f”r r„kenskaps†ret"
+{
+    #TRANS 8910 {} 290000.00
+    #TRANS 2510 {} -290000.00
+}

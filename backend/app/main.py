@@ -38,13 +38,19 @@ def create_app(db_path: str | None = None) -> FastAPI:
     app.state.fortnox_oauth = oauth
     app.state.fortnox_client = fortnox_client
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[
-            settings.frontend_url,
+    cors_origins = [
+        origin
+        for origin in [
+            settings.effective_frontend_url,
             "http://localhost:3000",
             "http://127.0.0.1:3000",
-        ],
+        ]
+        if origin
+    ]
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
         allow_origin_regex=r"https://.*\.vercel\.app",
         allow_credentials=True,
         allow_methods=["*"],

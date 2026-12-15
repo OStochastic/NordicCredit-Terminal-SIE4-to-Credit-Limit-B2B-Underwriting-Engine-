@@ -37,7 +37,8 @@ def _get_client(request: Request) -> FortnoxClient:
 async def get_auth_url(request: Request) -> dict[str, str]:
     """Generate Fortnox OAuth2 Authorization URL with CSRF state token."""
     oauth = _get_oauth(request)
-    return await oauth.build_authorization_url()
+    origin = str(request.base_url).rstrip("/")
+    return await oauth.build_authorization_url(request_origin=origin)
 
 
 @router.get("/callback")
@@ -49,8 +50,9 @@ async def oauth_callback(
     """Exchange Fortnox authorization code for access + rotating refresh tokens and redirect to UI."""
     oauth = _get_oauth(request)
     client = _get_client(request)
+    origin = str(request.base_url).rstrip("/")
     try:
-        token = await oauth.exchange_code(code=code, state=state)
+        token = await oauth.exchange_code(code=code, state=state, request_origin=origin)
         # Enrich stored connection with company name & org.nr
         try:
             info = await client.fetch_company_info()
@@ -70,7 +72,8 @@ async def oauth_callback(
     except FortnoxOAuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return RedirectResponse(url=f"{settings.frontend_url}/?fortnox=connected", status_code=302)
+    redirect_target = f"{settings.effective_frontend_url}/?fortnox=connected"
+    return RedirectResponse(url=redirect_target, status_code=302)
 
 
 @router.get("/status")

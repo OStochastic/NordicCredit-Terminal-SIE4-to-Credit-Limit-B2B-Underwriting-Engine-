@@ -12,9 +12,9 @@ const nextConfig: NextConfig = {
       ];
     }
 
-    // Only proxy /api to local FastAPI during local development.
-    // In production (e.g. Vercel), frontend API calls go directly to relative /api.
-    if (process.env.NODE_ENV === "development") {
+    // Only proxy /api to local FastAPI during standalone local development (`npm run dev`).
+    // Under Vercel (`vercel dev`, preview, or production), top-level vercel.json rewrites route /api/(.*) to backend.
+    if (process.env.NODE_ENV === "development" && !process.env.VERCEL) {
       return [
         {
           source: "/api/:path*",

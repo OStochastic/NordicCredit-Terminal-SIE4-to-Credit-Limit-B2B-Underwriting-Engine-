@@ -762,15 +762,18 @@ def build_tax_kbr_distress_ab() -> bytes:
 
 def main() -> None:
     fixtures_dir = Path(__file__).resolve().parent
+    backend_fixtures_dir = fixtures_dir.parent / "backend" / "app" / "fixtures"
+    backend_fixtures_dir.mkdir(parents=True, exist_ok=True)
     outputs = {
         "healthy_saas_ab.se": build_healthy_saas_ab(),
         "liquidity_strain_bygg_ab.se": build_liquidity_strain_bygg_ab(),
         "tax_kbr_distress_ab.se": build_tax_kbr_distress_ab(),
     }
     for filename, payload in outputs.items():
-        path = fixtures_dir / filename
-        path.write_bytes(payload)
-        print(f"Wrote {path.name} ({len(payload):,} bytes, CP437)")
+        for target_dir in (fixtures_dir, backend_fixtures_dir):
+            path = target_dir / filename
+            path.write_bytes(payload)
+        print(f"Wrote {filename} ({len(payload):,} bytes, CP437) -> fixtures/ & backend/app/fixtures/")
 
 
 if __name__ == "__main__":

@@ -107,11 +107,23 @@ def test_api_upload_demo_simulate_and_reports(tmp_path: Path) -> None:
 
 
 def test_vercel_env_uses_tmp_sqlite_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    """When VERCEL is set, SQLite path must automatically resolve to /tmp/app.db."""
+    """When VERCEL is set, SQLite path uses /tmp/app.db, redirects stay same-origin, and fixtures resolve inside backend/."""
     monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_URL", "nordic-credit-preview.vercel.app")
     vercel_settings = Settings()
     assert vercel_settings.database_path == "/tmp/app.db"
     assert vercel_settings.effective_database_path == "/tmp/app.db"
+    assert vercel_settings.effective_frontend_url == ""
+    assert (
+        vercel_settings.resolve_fortnox_redirect_uri()
+        == "https://nordic-credit-preview.vercel.app/api/fortnox/callback"
+    )
+    assert (
+        vercel_settings.resolve_fortnox_redirect_uri("https://credit.example.se")
+        == "https://credit.example.se/api/fortnox/callback"
+    )
+    assert vercel_settings.fixtures_dir.parts[-3:] == ("backend", "app", "fixtures")
+    assert (vercel_settings.fixtures_dir / "healthy_saas_ab.se").exists()
 
     # Even if a relative DATABASE_PATH was set, effective_database_path enforces /tmp/app.db on Vercel
     rel_settings = Settings(database_path="./nordic_credit.db")

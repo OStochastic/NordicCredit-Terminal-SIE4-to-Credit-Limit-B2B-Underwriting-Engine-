@@ -39,15 +39,16 @@ class FortnoxOAuthService:
         encoded = base64.b64encode(raw).decode("ascii")
         return f"Basic {encoded}"
 
-    async def build_authorization_url(self) -> dict[str, str]:
+    async def build_authorization_url(self, *, request_origin: str | None = None) -> dict[str, str]:
         """Generate CSRF state and construct the Fortnox OAuth2 authorization URL."""
         state = secrets.token_urlsafe(24)
         await self.store.save_oauth_state(state)
 
         client_id = self.settings.fortnox_client_id or "DEMO_SANDBOX_CLIENT"
+        redirect_uri = self.settings.resolve_fortnox_redirect_uri(request_origin)
         params = {
             "client_id": client_id,
-            "redirect_uri": self.settings.fortnox_redirect_uri,
+            "redirect_uri": redirect_uri,
             "scope": FORTNOX_SCOPES,
             "state": state,
             "access_type": "offline",
@@ -59,7 +60,7 @@ class FortnoxOAuthService:
             "state": state,
             "fortnox_mode": self.settings.fortnox_mode,
             "scopes": FORTNOX_SCOPES,
-            "redirect_uri": self.settings.fortnox_redirect_uri,
+            "redirect_uri": redirect_uri,
         }
 
     async def exchange_code(
@@ -67,6 +68,7 @@ class FortnoxOAuthService:
         code: str,
         state: str,
         *,
+        request_origin: str | None = None,
         http_client: httpx.AsyncClient | None = None,
     ) -> OAuthTokenRecord:
         """Validate CSRF state and exchange authorization code for tokens."""
@@ -86,7 +88,7 @@ class FortnoxOAuthService:
         data = {
             "grant_type": "authorization_code",
             "code": code,
-            "redirect_uri": self.settings.fortnox_redirect_uri,
+            "redirect_uri": self.settings.resolve_fortnox_redirect_uri(request_origin),
         }
 
         close_client = http_client is None
