@@ -1,0 +1,1 @@
+"""NordicCredit Terminal backend package."""
