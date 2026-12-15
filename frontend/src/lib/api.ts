@@ -232,7 +232,8 @@ export interface FortnoxAuthUrlResponse {
   redirect_uri: string;
 }
 
-const API_BASE = "";
+// Default to relative /api in production (and via dev rewrite locally); never hardcode localhost:8000.
+const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "";
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -340,9 +341,13 @@ export async function syncFortnoxSIE4(
 export function getReportUrl(
   auditId: string,
   format: "json" | "html" | "pdf",
-  stress?: { revenue_shock_pct: number; st_debt_shock_pct: number; policy_cap_pct: number }
+  stress?: { revenue_shock_pct: number; st_debt_shock_pct: number; policy_cap_pct: number },
+  download = false
 ): string {
   const query = new URLSearchParams();
+  if (download && format === "html") {
+    query.set("download", "1");
+  }
   if (stress) {
     if (Math.abs(stress.revenue_shock_pct) > 0.001) {
       query.set("revenue_shock_pct", String(stress.revenue_shock_pct));

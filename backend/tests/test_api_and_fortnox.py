@@ -64,19 +64,25 @@ def test_api_upload_demo_simulate_and_reports(tmp_path: Path) -> None:
         assert sim_resp.status_code == 200
         assert sim_resp.json()["data_source"] == "SIMULATION"
 
-        # 5. Export JSON, HTML, PDF reports
+        # 5. Export JSON and print-ready HTML Credit Memos (no WeasyPrint required)
         j_resp = client.get(f"/api/reports/{last_audit_id}/json")
         assert j_resp.status_code == 200
         assert j_resp.json()["audit_id"] == last_audit_id
 
         html_resp = client.get(f"/api/reports/{last_audit_id}/html")
         assert html_resp.status_code == 200
+        assert html_resp.headers["x-render-mode"] == "print-ready-html"
         assert "NordicFlow SaaS AB" in html_resp.text
+        assert "Print / Save as PDF" in html_resp.text
 
-        pdf_resp = client.get(f"/api/reports/{last_audit_id}/pdf")
-        assert pdf_resp.status_code == 200
-        assert pdf_resp.headers["content-type"] == "application/pdf"
-        assert pdf_resp.content.startswith(b"%PDF")
+        html_dl_resp = client.get(f"/api/reports/{last_audit_id}/html?download=1")
+        assert html_dl_resp.status_code == 200
+        assert "attachment; filename=" in html_dl_resp.headers["content-disposition"]
+
+        pdf_route_resp = client.get(f"/api/reports/{last_audit_id}/pdf")
+        assert pdf_route_resp.status_code == 200
+        assert pdf_route_resp.headers["x-render-mode"] == "print-ready-html"
+        assert "window.print()" in pdf_route_resp.text
 
         # 6. Fortnox auth-url & sandbox sync workflow
         auth_resp = client.get("/api/fortnox/auth-url")
@@ -98,6 +104,22 @@ def test_api_upload_demo_simulate_and_reports(tmp_path: Path) -> None:
         # 7. Audit list populated
         audits = client.get("/api/underwrite/audits").json()
         assert len(audits) == 5
+
+
+def test_vercel_env_uses_tmp_sqlite_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When VERCEL is set, SQLite path must automatically resolve to /tmp/app.db."""
+    monkeypatch.setenv("VERCEL", "1")
+    vercel_settings = Settings()
+    assert vercel_settings.database_path == "/tmp/app.db"
+    assert vercel_settings.effective_database_path == "/tmp/app.db"
+
+    # Even if a relative DATABASE_PATH was set, effective_database_path enforces /tmp/app.db on Vercel
+    rel_settings = Settings(database_path="./nordic_credit.db")
+    assert rel_settings.effective_database_path == "/tmp/app.db"
+
+    # Verify create_app() wires store.db_path to /tmp/app.db under VERCEL=1
+    app = create_app()
+    assert app.state.store.db_path == "/tmp/app.db"
 
 
 @pytest.mark.asyncio

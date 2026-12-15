@@ -37,8 +37,12 @@ class SQLiteStore:
 
     def __init__(self, db_path: str | Path) -> None:
         self.db_path = str(db_path)
+        self._initialized = False
 
     async def init_db(self) -> None:
+        parent = Path(self.db_path).parent
+        if str(parent) not in ("", "."):
+            parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(self.db_path) as db:
             await db.execute(
                 """
@@ -82,11 +86,17 @@ class SQLiteStore:
                 """
             )
             await db.commit()
+        self._initialized = True
+
+    async def _ensure_initialized(self) -> None:
+        if not self._initialized:
+            await self.init_db()
 
     # ------------------------------------------------------------------
     # CSRF OAuth State
     # ------------------------------------------------------------------
     async def save_oauth_state(self, state: str) -> None:
+        await self._ensure_initialized()
         now = datetime.now(timezone.utc).isoformat()
         async with aiosqlite.connect(self.db_path) as db:
             await db.execute(
@@ -96,6 +106,7 @@ class SQLiteStore:
             await db.commit()
 
     async def consume_oauth_state(self, state: str) -> bool:
+        await self._ensure_initialized()
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
                 "SELECT created_at FROM oauth_states WHERE state = ?",
@@ -126,6 +137,7 @@ class SQLiteStore:
         org_nr: str | None = None,
         mode: str = "live_oauth2",
     ) -> OAuthTokenRecord:
+        await self._ensure_initialized()
         now = datetime.now(timezone.utc)
         expires_at = (now + timedelta(seconds=expires_in_seconds)).isoformat()
         refresh_expires_at = (now + timedelta(days=refresh_ttl_days)).isoformat()
@@ -188,6 +200,7 @@ class SQLiteStore:
         )
 
     async def get_oauth_token(self, provider: str = "fortnox") -> OAuthTokenRecord | None:
+        await self._ensure_initialized()
         async with aiosqlite.connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
@@ -200,6 +213,7 @@ class SQLiteStore:
             return OAuthTokenRecord(**dict(row))
 
     async def delete_oauth_token(self, provider: str = "fortnox") -> None:
+        await self._ensure_initialized()
         async with aiosqlite.connect(self.db_path) as db:
             await db.execute("DELETE FROM oauth_tokens WHERE provider = ?", (provider,))
             await db.commit()
@@ -208,6 +222,7 @@ class SQLiteStore:
     # Immutable Underwriting Audit Log
     # ------------------------------------------------------------------
     async def save_audit(self, decision: UnderwritingDecision) -> None:
+        await self._ensure_initialized()
         async with aiosqlite.connect(self.db_path) as db:
             await db.execute(
                 """
@@ -233,6 +248,7 @@ class SQLiteStore:
             await db.commit()
 
     async def get_audit(self, audit_id: str) -> UnderwritingDecision | None:
+        await self._ensure_initialized()
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
                 "SELECT decision_json FROM underwriting_audits WHERE audit_id = ?",
@@ -244,6 +260,7 @@ class SQLiteStore:
             return UnderwritingDecision.model_validate_json(row[0])
 
     async def list_audits(self, limit: int = 25) -> list[dict[str, Any]]:
+        await self._ensure_initialized()
         async with aiosqlite.connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(

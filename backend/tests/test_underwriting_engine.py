@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from app.core.models import StressParameters
-from app.core.report_generator import render_credit_memo_html, render_credit_memo_pdf
+from app.core.report_generator import render_credit_memo_html
 from app.core.sie4_parser import parse_sie4
 from app.core.underwriting_engine import evaluate_underwriting, underwrite_sie_data
 
@@ -88,7 +88,7 @@ def test_stress_simulation_reduces_limit_and_keeps_balance_sheet_balanced() -> N
     assert stressed.ratios.altman_z.z_double_prime < base.ratios.altman_z.z_double_prime
 
 
-def test_credit_memo_html_and_pdf_generation() -> None:
+def test_credit_memo_print_ready_html_generation() -> None:
     sie = parse_sie4((FIXTURES_DIR / "healthy_saas_ab.se").read_bytes())
     decision = underwrite_sie_data(sie)
 
@@ -97,8 +97,8 @@ def test_credit_memo_html_and_pdf_generation() -> None:
     assert "559214-8821" in html
     assert "APPROVED" in html
     assert "225 000 SEK" in html
+    assert "Print / Save as PDF" in html
+    assert "@media print" in html
 
-    pdf_bytes = render_credit_memo_pdf(decision)
-    assert pdf_bytes is not None
-    assert pdf_bytes.startswith(b"%PDF")
-    assert len(pdf_bytes) > 5_000
+    auto_print_html = render_credit_memo_html(decision, auto_print=True)
+    assert "window.print()" in auto_print_html

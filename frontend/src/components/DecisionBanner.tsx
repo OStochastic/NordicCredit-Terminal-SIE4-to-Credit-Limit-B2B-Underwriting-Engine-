@@ -70,8 +70,8 @@ export function DecisionBanner({
       : 0;
 
   const jsonUrl = getReportUrl(decision.audit_id, "json", stressParams);
-  const htmlUrl = getReportUrl(decision.audit_id, "html", stressParams);
-  const pdfUrl = getReportUrl(decision.audit_id, "pdf", stressParams);
+  const htmlDownloadUrl = getReportUrl(decision.audit_id, "html", stressParams, true);
+  const htmlPrintUrl = getReportUrl(decision.audit_id, "html", stressParams);
 
   const maxWaterfallValue = Math.max(
     decision.base_capacity_sek,
@@ -203,23 +203,23 @@ export function DecisionBanner({
                 <span>Export JSON</span>
               </a>
               <a
-                id="export-html-btn"
-                href={htmlUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                id="export-html-download-btn"
+                href={htmlDownloadUrl}
+                download
                 className="flex items-center gap-1.5 rounded border border-[#334155] bg-[#0F151D] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-sky-500/50 hover:text-sky-300"
               >
-                <FileText className="h-3.5 w-3.5 text-slate-400" />
-                <span>Memo HTML</span>
+                <Download className="h-3.5 w-3.5 text-slate-400" />
+                <span>Download HTML</span>
               </a>
               <a
-                id="export-pdf-btn"
-                href={pdfUrl}
-                download
+                id="export-html-btn"
+                href={htmlPrintUrl}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition-colors hover:bg-sky-500/25"
               >
-                <Download className="h-3.5 w-3.5" />
-                <span>Credit Memo (PDF)</span>
+                <FileText className="h-3.5 w-3.5" />
+                <span>Credit Memo (Print / PDF)</span>
               </a>
             </div>
           </div>

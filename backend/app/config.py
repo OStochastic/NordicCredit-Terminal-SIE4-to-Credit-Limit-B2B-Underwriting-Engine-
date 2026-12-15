@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_database_path() -> str:
+    return "/tmp/app.db" if os.getenv("VERCEL") else "./nordic_credit.db"
 
 
 class Settings(BaseSettings):
@@ -18,8 +24,17 @@ class Settings(BaseSettings):
     fortnox_client_secret: str = ""
     fortnox_redirect_uri: str = "http://localhost:8000/api/fortnox/callback"
     frontend_url: str = "http://localhost:3000"
-    database_path: str = "./nordic_credit.db"
+    database_path: str = Field(default_factory=_default_database_path)
     policy_max_limit_sek: float = 1_000_000.0
+
+    @property
+    def effective_database_path(self) -> str:
+        """Use /tmp/app.db on Vercel where the deployment filesystem is read-only."""
+        if os.getenv("VERCEL"):
+            if self.database_path.startswith("/tmp/"):
+                return self.database_path
+            return "/tmp/app.db"
+        return self.database_path
 
     @property
     def fortnox_configured(self) -> bool:

@@ -1,8 +1,8 @@
-"""Institutional Credit Memo generator (JSON + print-ready HTML & WeasyPrint PDF)."""
+"""Institutional Credit Memo generator (structured JSON + print-ready A4 HTML)."""
 
 from __future__ import annotations
 
-from jinja2 import Environment, BaseLoader
+from jinja2 import BaseLoader, Environment
 
 from app.core.models import UnderwritingDecision
 
@@ -198,13 +198,42 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
       font-size: 9px;
       color: #64748b;
     }
+    .print-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin-bottom: 18px;
+      font-size: 11px;
+    }
+    .print-toolbar button {
+      background: #0284c7;
+      color: #ffffff;
+      border: none;
+      border-radius: 4px;
+      padding: 6px 14px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .print-toolbar button:hover {
+      background: #0369a1;
+    }
     @media print {
       body { padding: 0; }
+      .print-toolbar { display: none !important; }
     }
   </style>
 </head>
 <body>
 <div class="memo-shell">
+  <div class="print-toolbar">
+    <span><strong>NordicCredit Terminal</strong> · Print-Ready A4 Institutional Credit Memo</span>
+    <button type="button" onclick="window.print()">Print / Save as PDF</button>
+  </div>
   <div class="topbar">
     <div>
       <div class="brand">NORDIC CREDIT TERMINAL // INSTITUTIONAL B2B UNDERWRITING MEMO</div>
@@ -360,6 +389,9 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
     Credit balances on Skattekonto (1630) are reclassified as short-term tax liabilities.
   </div>
 </div>
+{% if auto_print %}
+<script>window.addEventListener("load", function () { window.print(); });</script>
+{% endif %}
 </body>
 </html>
 """
@@ -368,22 +400,12 @@ _jinja_env = Environment(loader=BaseLoader(), autoescape=True)
 _memo_template = _jinja_env.from_string(CREDIT_MEMO_HTML_TEMPLATE)
 
 
-def render_credit_memo_html(decision: UnderwritingDecision) -> str:
-    """Render an institutional print-ready HTML Credit Memo from UnderwritingDecision."""
+def render_credit_memo_html(decision: UnderwritingDecision, *, auto_print: bool = False) -> str:
+    """Render an institutional print-ready A4 HTML Credit Memo from UnderwritingDecision."""
     return _memo_template.render(
         d=decision,
+        auto_print=auto_print,
         fmt_sek=_fmt_sek,
         fmt_pct=_fmt_pct,
         fmt_num=_fmt_num,
     )
-
-
-def render_credit_memo_pdf(decision: UnderwritingDecision) -> bytes | None:
-    """Render Credit Memo to PDF bytes via WeasyPrint; returns None if WeasyPrint fails."""
-    html = render_credit_memo_html(decision)
-    try:
-        from weasyprint import HTML
-
-        return HTML(string=html).write_pdf()
-    except Exception:
-        return None

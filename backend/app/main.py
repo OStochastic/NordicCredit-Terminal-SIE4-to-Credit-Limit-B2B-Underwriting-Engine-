@@ -17,7 +17,7 @@ from app.integrations.fortnox_oauth import FortnoxOAuthService
 
 
 def create_app(db_path: str | None = None) -> FastAPI:
-    effective_db = db_path or settings.database_path
+    effective_db = db_path or settings.effective_database_path
     store = SQLiteStore(effective_db)
     oauth = FortnoxOAuthService(settings=settings, store=store)
     fortnox_client = FortnoxClient(settings=settings, oauth=oauth)
@@ -45,6 +45,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
             "http://localhost:3000",
             "http://127.0.0.1:3000",
         ],
+        allow_origin_regex=r"https://.*\.vercel\.app",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

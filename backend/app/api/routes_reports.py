@@ -1,15 +1,15 @@
-"""Credit Memo export routes: JSON, print-ready HTML, and WeasyPrint PDF."""
+"""Credit Memo export routes: structured JSON and print-ready A4 HTML."""
 
 from __future__ import annotations
 
 import re
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.config import settings
 from app.core.models import StressParameters, UnderwritingDecision
-from app.core.report_generator import render_credit_memo_html, render_credit_memo_pdf
+from app.core.report_generator import render_credit_memo_html
 from app.core.underwriting_engine import evaluate_underwriting
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
@@ -81,44 +81,37 @@ async def export_json_memo(
 async def export_html_memo(
     request: Request,
     audit_id: str,
+    download: bool = Query(default=False),
     revenue_shock_pct: float = Query(default=0.0, ge=-50.0, le=20.0),
     st_debt_shock_pct: float = Query(default=0.0, ge=0.0, le=50.0),
     policy_cap_pct: float = Query(default=100.0, ge=10.0, le=200.0),
 ) -> HTMLResponse:
-    """Render institutional print-ready HTML Credit Memo."""
+    """Render institutional print-ready A4 HTML Credit Memo (with Print / Save as PDF toolbar)."""
     decision = await _resolve_decision(
         request, audit_id, revenue_shock_pct, st_debt_shock_pct, policy_cap_pct
     )
     html = render_credit_memo_html(decision)
-    return HTMLResponse(content=html)
+    headers: dict[str, str] = {"X-Render-Mode": "print-ready-html"}
+    if download:
+        slug = _safe_slug(decision)
+        headers["Content-Disposition"] = f'attachment; filename="credit_memo_{slug}.html"'
+    return HTMLResponse(content=html, headers=headers)
 
 
-@router.get("/{audit_id}/pdf")
-async def export_pdf_memo(
+@router.get("/{audit_id}/pdf", response_class=HTMLResponse)
+async def export_print_ready_pdf_memo(
     request: Request,
     audit_id: str,
     revenue_shock_pct: float = Query(default=0.0, ge=-50.0, le=20.0),
     st_debt_shock_pct: float = Query(default=0.0, ge=0.0, le=50.0),
     policy_cap_pct: float = Query(default=100.0, ge=10.0, le=200.0),
-) -> Response:
-    """Download institutional PDF Credit Memo generated via WeasyPrint (HTML fallback if unavailable)."""
+) -> HTMLResponse:
+    """Serve print-ready HTML Credit Memo with auto-print dialog support (no native WeasyPrint required)."""
     decision = await _resolve_decision(
         request, audit_id, revenue_shock_pct, st_debt_shock_pct, policy_cap_pct
     )
-    slug = _safe_slug(decision)
-    pdf_bytes = render_credit_memo_pdf(decision)
-    if pdf_bytes is not None:
-        return Response(
-            content=pdf_bytes,
-            media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="credit_memo_{slug}.pdf"'},
-        )
-    # Graceful print-ready HTML fallback
-    html = render_credit_memo_html(decision)
+    html = render_credit_memo_html(decision, auto_print=True)
     return HTMLResponse(
         content=html,
-        headers={
-            "X-PDF-Fallback": "html",
-            "Content-Disposition": f'attachment; filename="credit_memo_{slug}.html"',
-        },
+        headers={"X-Render-Mode": "print-ready-html"},
     )
