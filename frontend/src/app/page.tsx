@@ -1,7 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { TerminalHeader, DemoId } from "@/components/TerminalHeader";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { TerminalHeader } from "@/components/TerminalHeader";
+import { ApplicationsQueue } from "@/components/ApplicationsQueue";
+import { OfficerDecisionPanel } from "@/components/OfficerDecisionPanel";
 import { IngestionPanel } from "@/components/IngestionPanel";
 import { DecisionBanner } from "@/components/DecisionBanner";
 import { RatiosGrid } from "@/components/RatiosGrid";
@@ -11,30 +14,41 @@ import { RiskFlagLog } from "@/components/RiskFlagLog";
 import { StatementInspector } from "@/components/StatementInspector";
 import {
   AuditLogItem,
+  CreditApplicationDetail,
+  CreditApplicationSummary,
   FortnoxStatus,
+  OfficerDecisionType,
   UnderwritingDecision,
-  connectFortnoxSandbox,
-  disconnectFortnox,
   fetchAuditById,
   fetchAudits,
-  getFortnoxAuthUrl,
+  getCreditApplicationDetail,
   getFortnoxStatus,
-  loadDemoFixture,
+  listCreditApplications,
+  recordOfficerDecision,
+  resyncApplicationFortnox,
+  revokeApplicationFortnox,
   simulateStress,
   syncFortnoxSIE4,
   uploadSIE4,
 } from "@/lib/api";
 
-export default function CreditTerminalPage() {
+function CreditInstitutionWorkspace() {
+  const searchParams = useSearchParams();
+  const urlAppId = searchParams.get("application_id");
+
+  const [applications, setApplications] = useState<CreditApplicationSummary[]>([]);
+  const [selectedAppDetail, setSelectedAppDetail] = useState<CreditApplicationDetail | null>(null);
+  const [adHocMode, setAdHocMode] = useState<boolean>(false);
+
   const [decision, setDecision] = useState<UnderwritingDecision | null>(null);
   const [baselineDecision, setBaselineDecision] = useState<UnderwritingDecision | null>(null);
-  const [activeDemo, setActiveDemo] = useState<DemoId | null>("healthy_saas");
   const [audits, setAudits] = useState<AuditLogItem[]>([]);
   const [fortnoxStatus, setFortnoxStatus] = useState<FortnoxStatus | null>(null);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [uploading, setUploading] = useState<boolean>(false);
-  const [syncingFortnox, setSyncingFortnox] = useState<boolean>(false);
+  const [resyncing, setResyncing] = useState<boolean>(false);
+  const [submittingDecision, setSubmittingDecision] = useState<boolean>(false);
   const [simulating, setSimulating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,62 +58,82 @@ export default function CreditTerminalPage() {
   const [policyCapPct, setPolicyCapPct] = useState<number>(100);
   const simulateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const refreshAuditsAndFortnox = useCallback(async () => {
-    try {
-      const [auditList, fxStatus] = await Promise.all([
-        fetchAudits(25),
-        getFortnoxStatus(),
-      ]);
-      setAudits(auditList);
-      setFortnoxStatus(fxStatus);
-    } catch {
-      // Non-fatal metadata refresh
-    }
-  }, []);
-
   const resetStressSliders = useCallback(() => {
     setRevenueShockPct(0);
     setStDebtShockPct(0);
     setPolicyCapPct(100);
   }, []);
 
-  const applyNewBaseline = useCallback(
-    (newDec: UnderwritingDecision, demoId: DemoId | null) => {
-      setDecision(newDec);
-      setBaselineDecision(newDec);
-      setActiveDemo(demoId);
-      resetStressSliders();
+  const refreshMetadata = useCallback(async () => {
+    try {
+      const [appList, auditList, fxStatus] = await Promise.all([
+        listCreditApplications(),
+        fetchAudits(25),
+        getFortnoxStatus(),
+      ]);
+      setApplications(appList);
+      setAudits(auditList);
+      setFortnoxStatus(fxStatus);
+      return appList;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const openApplication = useCallback(
+    async (applicationId: string) => {
+      setLoading(true);
       setError(null);
-      void refreshAuditsAndFortnox();
+      try {
+        const detail = await getCreditApplicationDetail(applicationId);
+        setSelectedAppDetail(detail);
+        setAdHocMode(false);
+        setDecision(detail.decision);
+        setBaselineDecision(detail.decision);
+        resetStressSliders();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Kunde inte öppna kreditärende.");
+      } finally {
+        setLoading(false);
+      }
     },
-    [refreshAuditsAndFortnox, resetStressSliders]
+    [resetStressSliders]
   );
 
-  // Initial terminal bootstrap: load healthy_saas demo fixture immediately
+  // Initial bootstrap: load Credit Institution Queue + open requested or top application
   useEffect(() => {
     let mounted = true;
     async function bootstrap() {
       setLoading(true);
       try {
-        const [initialDecision, fxStatus, auditList] = await Promise.all([
-          loadDemoFixture("healthy_saas"),
+        const [appList, fxStatus, auditList] = await Promise.all([
+          listCreditApplications(),
           getFortnoxStatus(),
           fetchAudits(25),
         ]);
         if (!mounted) return;
-        setDecision(initialDecision);
-        setBaselineDecision(initialDecision);
+        setApplications(appList);
         setFortnoxStatus(fxStatus);
         setAudits(auditList);
-        // Refresh audits after initial demo persisted
-        const updatedAudits = await fetchAudits(25);
-        if (mounted) setAudits(updatedAudits);
+
+        const targetId =
+          (urlAppId && appList.some((a) => a.application_id === urlAppId) ? urlAppId : null) ||
+          appList[0]?.application_id ||
+          null;
+
+        if (targetId) {
+          const detail = await getCreditApplicationDetail(targetId);
+          if (!mounted) return;
+          setSelectedAppDetail(detail);
+          setDecision(detail.decision);
+          setBaselineDecision(detail.decision);
+        }
       } catch (err) {
         if (!mounted) return;
         setError(
           err instanceof Error
-            ? `Backend connection error: ${err.message}`
-            : "Failed to connect to underwriting backend."
+            ? `Anslutningsfel mot kreditmotor: ${err.message}`
+            : "Kunde inte ansluta till backend."
         );
       } finally {
         if (mounted) setLoading(false);
@@ -109,9 +143,8 @@ export default function CreditTerminalPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [urlAppId]);
 
-  // Debounced live stress simulation when sliders move
   const triggerStressSimulation = useCallback(
     (revShock: number, debtShock: number, capPct: number) => {
       if (!baselineDecision) return;
@@ -139,7 +172,7 @@ export default function CreditTerminalPage() {
           setError(null);
         } catch (err) {
           setError(
-            err instanceof Error ? `Simulation error: ${err.message}` : "Stress simulation failed."
+            err instanceof Error ? `Simuleringsfel: ${err.message}` : "Stresstest misslyckades."
           );
         } finally {
           setSimulating(false);
@@ -149,53 +182,70 @@ export default function CreditTerminalPage() {
     [baselineDecision]
   );
 
-  const handleSelectDemo = async (id: DemoId) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await loadDemoFixture(id);
-      applyNewBaseline(result, id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load demo fixture.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleUploadFile = async (file: File) => {
+  const handleUploadAdHocFile = async (file: File) => {
     setUploading(true);
     setError(null);
     try {
       const result = await uploadSIE4(file);
-      applyNewBaseline(result, null);
+      setAdHocMode(true);
+      setDecision(result);
+      setBaselineDecision(result);
+      resetStressSliders();
+      await refreshMetadata();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to parse uploaded SIE4 file.");
+      setError(err instanceof Error ? err.message : "Kunde inte läsa SIE4-filen.");
     } finally {
       setUploading(false);
     }
   };
 
-  const handleConnectFortnoxSandbox = async (profile: DemoId) => {
-    setError(null);
-    const status = await connectFortnoxSandbox(profile);
-    setFortnoxStatus(status);
-  };
-
-  const handleDisconnectFortnox = async () => {
-    await disconnectFortnox();
-    await refreshAuditsAndFortnox();
-  };
-
-  const handleSyncFortnox = async (profile: DemoId = "healthy_saas") => {
-    setSyncingFortnox(true);
+  const handleResyncApplicantFortnox = async () => {
+    if (!selectedAppDetail) return;
+    setResyncing(true);
     setError(null);
     try {
-      const result = await syncFortnoxSIE4(profile);
-      applyNewBaseline(result, null);
+      const updated = await resyncApplicationFortnox(selectedAppDetail.application_id);
+      setSelectedAppDetail(updated);
+      setDecision(updated.decision);
+      setBaselineDecision(updated.decision);
+      resetStressSliders();
+      await refreshMetadata();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Fortnox SIE4 sync failed.");
+      setError(err instanceof Error ? err.message : "Fortnox-synkning misslyckades.");
     } finally {
-      setSyncingFortnox(false);
+      setResyncing(false);
+    }
+  };
+
+  const handleRevokeApplicantFortnox = async () => {
+    if (!selectedAppDetail) return;
+    setError(null);
+    try {
+      const updated = await revokeApplicationFortnox(selectedAppDetail.application_id);
+      setSelectedAppDetail(updated);
+      await refreshMetadata();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Kunde inte återkalla Fortnox-åtkomst.");
+    }
+  };
+
+  const handleOfficerDecision = async (payload: {
+    decision: OfficerDecisionType;
+    approved_limit_sek: number;
+    officer_name: string;
+    officer_notes: string;
+  }) => {
+    if (!selectedAppDetail) return;
+    setSubmittingDecision(true);
+    setError(null);
+    try {
+      const updated = await recordOfficerDecision(selectedAppDetail.application_id, payload);
+      setSelectedAppDetail(updated);
+      await refreshMetadata();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Kunde inte spara kreditbeslut.");
+    } finally {
+      setSubmittingDecision(false);
     }
   };
 
@@ -204,43 +254,84 @@ export default function CreditTerminalPage() {
     setError(null);
     try {
       const result = await fetchAuditById(auditId);
-      applyNewBaseline(result, null);
+      setDecision(result);
+      setBaselineDecision(result);
+      resetStressSliders();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load audit record.");
+      setError(err instanceof Error ? err.message : "Kunde inte ladda historisk granskning.");
     } finally {
       setLoading(false);
     }
   };
 
+  const pendingCount = applications.filter(
+    (a) => a.status === "PENDING_REVIEW" || a.status === "AWAITING_FORTNOX"
+  ).length;
+
   return (
     <div className="min-h-screen bg-[#0B0F14] text-slate-200">
       <TerminalHeader
         decision={decision}
-        activeDemo={activeDemo}
-        loading={loading || uploading}
-        syncingFortnox={syncingFortnox}
+        activeApplicationId={!adHocMode ? selectedAppDetail?.application_id || null : null}
+        pendingCount={pendingCount}
         fortnoxStatus={fortnoxStatus}
-        onSelectDemo={handleSelectDemo}
-        onConnectFortnoxLive={getFortnoxAuthUrl}
-        onConnectFortnoxSandbox={handleConnectFortnoxSandbox}
-        onDisconnectFortnox={handleDisconnectFortnox}
-        onSyncFortnox={handleSyncFortnox}
       />
 
       <main className="mx-auto max-w-[1600px] space-y-4 px-4 py-4 pb-12">
-        <IngestionPanel
-          decision={decision}
-          uploading={uploading}
-          syncingFortnox={syncingFortnox}
-          fortnoxStatus={fortnoxStatus}
-          error={error}
-          onUploadFile={handleUploadFile}
-          onSyncFortnox={() => handleSyncFortnox(activeDemo || "healthy_saas")}
+        {/* Credit Institution Incoming Application Queue */}
+        <ApplicationsQueue
+          applications={applications}
+          selectedApplicationId={selectedAppDetail?.application_id || null}
+          adHocMode={adHocMode}
+          loading={loading}
+          onSelectApplication={(id) => void openApplication(id)}
+          onRefreshQueue={() => void refreshMetadata()}
+          onToggleAdHoc={() => setAdHocMode((prev) => !prev)}
         />
+
+        {/* Optional Ad-Hoc SIE4 Upload Drawer (for manual files outside the Fortnox application flow) */}
+        {adHocMode && (
+          <IngestionPanel
+            decision={decision}
+            uploading={uploading}
+            syncingFortnox={resyncing}
+            fortnoxStatus={fortnoxStatus}
+            error={error}
+            onUploadFile={handleUploadAdHocFile}
+            onSyncFortnox={async () => {
+              const res = await syncFortnoxSIE4("healthy_saas");
+              setDecision(res);
+              setBaselineDecision(res);
+              resetStressSliders();
+              await refreshMetadata();
+            }}
+          />
+        )}
+
+        {error && !adHocMode && (
+          <div
+            role="alert"
+            className="rounded border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300"
+          >
+            {error}
+          </div>
+        )}
+
+        {/* Officer Dossier + Fortnox Live Re-Sync + Credit Committee Sign-Off */}
+        {!adHocMode && selectedAppDetail && (
+          <OfficerDecisionPanel
+            application={selectedAppDetail}
+            resyncing={resyncing}
+            submittingDecision={submittingDecision}
+            onResyncFortnox={handleResyncApplicantFortnox}
+            onRevokeFortnox={handleRevokeApplicantFortnox}
+            onSubmitDecision={handleOfficerDecision}
+          />
+        )}
 
         {loading && !decision ? (
           <div className="terminal-panel flex h-64 items-center justify-center rounded-md font-mono text-xs text-slate-400">
-            INITIALIZING DETERMINISTIC BAS UNDERWRITING ENGINE...
+            LADDAR KREDITINSTITUTETS UNDERWRITING-MOTOR...
           </div>
         ) : decision ? (
           <>
@@ -256,7 +347,6 @@ export default function CreditTerminalPage() {
 
             <RatiosGrid ratios={decision.ratios} statements={decision.statements} />
 
-            {/* Charts + Interactive Policy Stress-Test Panel */}
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
               <div className="xl:col-span-8">
                 <FinancialCharts statements={decision.statements} />
@@ -301,8 +391,35 @@ export default function CreditTerminalPage() {
               onLoadAudit={handleLoadAudit}
             />
           </>
-        ) : null}
+        ) : (
+          !loading &&
+          selectedAppDetail && (
+            <div className="terminal-panel rounded-md p-8 text-center">
+              <div className="font-mono text-xs font-semibold text-amber-300">
+                ÄRENDE {selectedAppDetail.application_id} VÄNTAR PÅ FORTNOX-INLOGGNING FRÅN KUND
+              </div>
+              <p className="mt-2 text-xs text-slate-400">
+                Så snart sökanden loggar in med Fortnox på kundportalen hämtas SIE4 automatiskt och
+                hela BAS-kreditprövningen visas här.
+              </p>
+            </div>
+          )
+        )}
       </main>
     </div>
+  );
+}
+
+export default function CreditTerminalPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#0B0F14] font-mono text-xs text-slate-400">
+          INITIERAR NORDIC CREDIT INSTITUT TERMINAL...
+        </div>
+      }
+    >
+      <CreditInstitutionWorkspace />
+    </Suspense>
   );
 }

@@ -1,12 +1,10 @@
-"""Fortnox OAuth2 Authorization Code Flow & Strict Refresh Token Rotation.
+"""Fortnox OAuth2 Authorization Code Flow & Strict Refresh Token Rotation (Multi-Tenant).
 
-Implements Fortnox official OAuth2 endpoints:
-- Authorize: https://apps.fortnox.se/oauth-v1/auth
-- Token:     https://apps.fortnox.se/oauth-v1/token (HTTP Basic Auth client_id:client_secret)
-- Access token TTL: ~1 hour (3600s)
-- Refresh token TTL: 45 days, single-use rotating token (must immediately overwrite prior token atomically).
-- Graceful unconfigured mode: when FORTNOX_CLIENT_ID is unset, exposes demo_sandbox mode so
-  the UI can demonstrate the complete OAuth2 connect + live SIE4 sync workflow cleanly.
+Supports both:
+- Global/operator connection (`provider="fortnox"`) for ad-hoc terminal sync
+- Per-applicant connections (`provider="fortnox:{application_id}"`) where each business applying
+  for credit authenticates with Fortnox so the credit institution receives persistent read-only
+  bookkeeping access (1h access token + 45d single-use rotating refresh token).
 """
 
 from __future__ import annotations
@@ -25,6 +23,11 @@ FORTNOX_TOKEN_URL = "https://apps.fortnox.se/oauth-v1/token"
 FORTNOX_SCOPES = "bookkeeping companyinformation"
 
 
+def fortnox_provider_key(application_id: str | None = None) -> str:
+    """Return SQLite oauth_tokens provider key for either a specific application or global operator."""
+    return f"fortnox:{application_id}" if application_id else "fortnox"
+
+
 class FortnoxOAuthError(RuntimeError):
     """Raised when Fortnox OAuth2 exchange or refresh fails."""
 
@@ -39,10 +42,15 @@ class FortnoxOAuthService:
         encoded = base64.b64encode(raw).decode("ascii")
         return f"Basic {encoded}"
 
-    async def build_authorization_url(self, *, request_origin: str | None = None) -> dict[str, str]:
-        """Generate CSRF state and construct the Fortnox OAuth2 authorization URL."""
+    async def build_authorization_url(
+        self,
+        *,
+        request_origin: str | None = None,
+        application_id: str | None = None,
+    ) -> dict[str, str]:
+        """Generate CSRF state (optionally linked to application_id) and construct Fortnox OAuth2 URL."""
         state = secrets.token_urlsafe(24)
-        await self.store.save_oauth_state(state)
+        await self.store.save_oauth_state(state, application_id=application_id)
 
         client_id = self.settings.fortnox_client_id or "DEMO_SANDBOX_CLIENT"
         redirect_uri = self.settings.resolve_fortnox_redirect_uri(request_origin)
@@ -55,13 +63,16 @@ class FortnoxOAuthService:
             "response_type": "code",
         }
         auth_url = f"{FORTNOX_AUTH_URL}?{urlencode(params)}"
-        return {
+        result = {
             "auth_url": auth_url,
             "state": state,
             "fortnox_mode": self.settings.fortnox_mode,
             "scopes": FORTNOX_SCOPES,
             "redirect_uri": redirect_uri,
         }
+        if application_id:
+            result["application_id"] = application_id
+        return result
 
     async def exchange_code(
         self,
@@ -70,9 +81,9 @@ class FortnoxOAuthService:
         *,
         request_origin: str | None = None,
         http_client: httpx.AsyncClient | None = None,
-    ) -> OAuthTokenRecord:
-        """Validate CSRF state and exchange authorization code for tokens."""
-        valid_state = await self.store.consume_oauth_state(state)
+    ) -> tuple[OAuthTokenRecord, str | None]:
+        """Validate CSRF state, resolve linked application_id (if any), and exchange code for tokens."""
+        valid_state, application_id = await self.store.consume_oauth_state_with_context(state)
         if not valid_state:
             raise FortnoxOAuthError("Invalid or expired OAuth2 CSRF state token.")
 
@@ -105,8 +116,9 @@ class FortnoxOAuthService:
             )
 
         payload = resp.json()
-        return await self.store.upsert_oauth_token(
-            provider="fortnox",
+        provider = fortnox_provider_key(application_id)
+        token = await self.store.upsert_oauth_token(
+            provider=provider,
             access_token=payload["access_token"],
             refresh_token=payload["refresh_token"],
             token_type=payload.get("token_type", "Bearer"),
@@ -115,6 +127,7 @@ class FortnoxOAuthService:
             refresh_ttl_days=45,
             mode="live_oauth2",
         )
+        return token, application_id
 
     async def refresh_access_token(
         self,
@@ -122,11 +135,10 @@ class FortnoxOAuthService:
         *,
         http_client: httpx.AsyncClient | None = None,
     ) -> OAuthTokenRecord:
-        """Rotate Fortnox refresh token atomically and return fresh OAuthTokenRecord."""
+        """Rotate Fortnox refresh token atomically for current.provider and return fresh OAuthTokenRecord."""
         if current.mode == "demo_sandbox":
-            # Simulate rotating token persistence in demo sandbox mode
             return await self.store.upsert_oauth_token(
-                provider="fortnox",
+                provider=current.provider,
                 access_token=f"sandbox_acc_{secrets.token_hex(12)}",
                 refresh_token=f"sandbox_ref_{secrets.token_hex(12)}",
                 scope=current.scope,
@@ -166,9 +178,8 @@ class FortnoxOAuthService:
                 "Fortnox refresh response did not return a rotated refresh_token."
             )
 
-        # Immediately persist rotated refresh token and discard the previous single-use token atomically
         return await self.store.upsert_oauth_token(
-            provider="fortnox",
+            provider=current.provider,
             access_token=payload["access_token"],
             refresh_token=new_refresh,
             token_type=payload.get("token_type", "Bearer"),
@@ -181,10 +192,13 @@ class FortnoxOAuthService:
         )
 
     async def get_valid_token(
-        self, *, http_client: httpx.AsyncClient | None = None
+        self,
+        *,
+        provider: str = "fortnox",
+        http_client: httpx.AsyncClient | None = None,
     ) -> OAuthTokenRecord:
-        """Return a valid Fortnox access token, transparently rotating refresh_token if expired."""
-        token = await self.store.get_oauth_token("fortnox")
+        """Return a valid Fortnox access token for provider, rotating refresh_token if expired."""
+        token = await self.store.get_oauth_token(provider)
         if token is None:
             raise FortnoxOAuthError("Fortnox is not connected. Authorize via OAuth2 first.")
         if token.is_access_expired():
@@ -195,10 +209,12 @@ class FortnoxOAuthService:
         self,
         company_name: str = "NordicFlow SaaS AB",
         org_nr: str = "559214-8821",
+        *,
+        provider: str = "fortnox",
     ) -> OAuthTokenRecord:
         """Establish a simulated Fortnox OAuth2 connection when live API credentials are absent."""
         return await self.store.upsert_oauth_token(
-            provider="fortnox",
+            provider=provider,
             access_token=f"sandbox_acc_{secrets.token_hex(12)}",
             refresh_token=f"sandbox_ref_{secrets.token_hex(12)}",
             token_type="Bearer",

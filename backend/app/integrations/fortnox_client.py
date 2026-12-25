@@ -1,10 +1,10 @@
-"""Fortnox REST API v3 client for SIE4 export and Company Information.
+"""Fortnox REST API v3 client for SIE4 export and Company Information (Multi-Tenant).
 
 Handles:
 - GET https://api.fortnox.se/3/sie/4 (returns raw CP437 SIE4 bytes)
 - GET https://api.fortnox.se/3/companyinformation
 - Exponential backoff on HTTP 429 Too Many Requests (Fortnox rate limit: 25 req / 5s sliding window)
-- Transparent refresh-token rotation when access token expires
+- Transparent per-applicant refresh-token rotation when access token expires
 - Demo Sandbox fallback when FORTNOX_CLIENT_ID is not configured
 """
 
@@ -51,11 +51,12 @@ class FortnoxClient:
         method: str,
         path: str,
         *,
+        provider: str = "fortnox",
         params: dict[str, Any] | None = None,
         accept: str = "application/json",
         http_client: httpx.AsyncClient | None = None,
     ) -> httpx.Response:
-        token = await self.oauth.get_valid_token(http_client=http_client)
+        token = await self.oauth.get_valid_token(provider=provider, http_client=http_client)
         url = f"{FORTNOX_API_BASE}{path}"
 
         close_client = http_client is None
@@ -79,7 +80,6 @@ class FortnoxClient:
                     continue
 
                 if resp.status_code == 401 and attempt == 0:
-                    # Access token invalidated prematurely; rotate refresh token once and retry
                     token = await self.oauth.refresh_access_token(token, http_client=client)
                     continue
 
@@ -99,11 +99,12 @@ class FortnoxClient:
     async def fetch_company_info(
         self,
         *,
+        provider: str = "fortnox",
         sandbox_profile: str = "healthy_saas",
         http_client: httpx.AsyncClient | None = None,
     ) -> dict[str, Any]:
         """Call GET /3/companyinformation (or return sandbox company profile in demo_sandbox mode)."""
-        token = await self.oauth.get_valid_token(http_client=http_client)
+        token = await self.oauth.get_valid_token(provider=provider, http_client=http_client)
         if token.mode == "demo_sandbox":
             _, cname, org = SANDBOX_FIXTURE_MAP.get(
                 sandbox_profile, SANDBOX_FIXTURE_MAP["healthy_saas"]
@@ -119,7 +120,11 @@ class FortnoxClient:
             }
 
         resp = await self._request_with_backoff(
-            "GET", "/companyinformation", accept="application/json", http_client=http_client
+            "GET",
+            "/companyinformation",
+            provider=provider,
+            accept="application/json",
+            http_client=http_client,
         )
         return resp.json()
 
@@ -127,11 +132,12 @@ class FortnoxClient:
         self,
         financial_year_id: int | None = None,
         *,
+        provider: str = "fortnox",
         sandbox_profile: str = "healthy_saas",
         http_client: httpx.AsyncClient | None = None,
     ) -> tuple[bytes, str]:
         """Call GET /3/sie/4 and return raw SIE4 bytes + source mode tag."""
-        token = await self.oauth.get_valid_token(http_client=http_client)
+        token = await self.oauth.get_valid_token(provider=provider, http_client=http_client)
         if token.mode == "demo_sandbox":
             filename, _, _ = SANDBOX_FIXTURE_MAP.get(
                 sandbox_profile, SANDBOX_FIXTURE_MAP["healthy_saas"]
@@ -145,6 +151,7 @@ class FortnoxClient:
         resp = await self._request_with_backoff(
             "GET",
             "/sie/4",
+            provider=provider,
             params=params,
             accept="application/octet-stream, text/plain, */*",
             http_client=http_client,

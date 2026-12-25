@@ -380,3 +380,238 @@ export function formatDateYYYYMMDD(raw: string): string {
   if (!raw || raw.length < 8) return raw || "—";
   return `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
 }
+
+// ----------------------------------------------------------------------
+// Credit Institution & Customer Application Portal Types & API
+// ----------------------------------------------------------------------
+
+export type ApplicationStatus =
+  | "AWAITING_FORTNOX"
+  | "UNDERWRITING"
+  | "PENDING_REVIEW"
+  | "APPROVED_FINAL"
+  | "COUNTER_OFFER"
+  | "DECLINED_FINAL";
+
+export type ProductType = "CORPORATE_CARD" | "CREDIT_LINE" | "INVOICE_CREDIT";
+export type OfficerDecisionType = "APPROVED_FINAL" | "COUNTER_OFFER" | "DECLINED_FINAL";
+export type SandboxProfileId = "healthy_saas" | "liquidity_strain" | "tax_kbr_distress";
+
+export interface FortnoxConnectionMeta {
+  connected: boolean;
+  connection_mode: "live_oauth2" | "demo_sandbox" | "sie4_upload" | null;
+  sandbox_profile: string | null;
+  company_name: string | null;
+  org_nr: string | null;
+  scope: string;
+  expires_at: string | null;
+  refresh_expires_at: string | null;
+  last_synced_at: string | null;
+}
+
+export interface CreditApplicationSummary {
+  application_id: string;
+  created_at: string;
+  updated_at: string;
+  applicant_name: string;
+  applicant_email: string;
+  applicant_phone: string;
+  applicant_role: string;
+  company_name: string;
+  org_nr: string;
+  product_type: ProductType;
+  requested_limit_sek: number;
+  purpose: string;
+  consent_accepted: boolean;
+  consent_timestamp: string;
+  fortnox_connected: boolean;
+  fortnox_connection_mode: "live_oauth2" | "demo_sandbox" | "sie4_upload" | null;
+  fortnox_sandbox_profile: string | null;
+  fortnox_last_synced_at: string | null;
+  status: ApplicationStatus;
+  latest_audit_id: string | null;
+  engine_verdict: "APPROVED" | "MANUAL_REVIEW" | "DECLINED" | null;
+  engine_risk_grade: "AAA" | "AA" | "A" | "B" | "C" | "D" | null;
+  engine_recommended_limit_sek: number | null;
+  officer_decision: OfficerDecisionType | null;
+  officer_approved_limit_sek: number | null;
+  officer_name: string | null;
+  officer_notes: string | null;
+  officer_decided_at: string | null;
+}
+
+export interface CreditApplicationDetail extends CreditApplicationSummary {
+  fortnox: FortnoxConnectionMeta;
+  decision: UnderwritingDecision | null;
+}
+
+export interface ApplicantPublicStatus {
+  application_id: string;
+  created_at: string;
+  updated_at: string;
+  applicant_name: string;
+  applicant_email: string;
+  applicant_role: string;
+  company_name: string;
+  org_nr: string;
+  product_type: ProductType;
+  requested_limit_sek: number;
+  purpose: string;
+  status: ApplicationStatus;
+  fortnox_connected: boolean;
+  fortnox_connection_mode: "live_oauth2" | "demo_sandbox" | "sie4_upload" | null;
+  fortnox_last_synced_at: string | null;
+  preliminary_verdict: "APPROVED" | "MANUAL_REVIEW" | "DECLINED" | null;
+  indicative_limit_sek: number | null;
+  final_approved_limit_sek: number | null;
+  officer_decision: OfficerDecisionType | null;
+  officer_name: string | null;
+  officer_notes: string | null;
+  officer_decided_at: string | null;
+  customer_headline_sv: string;
+  customer_message_sv: string;
+  key_highlights_sv: string[];
+  latest_audit_id: string | null;
+}
+
+export async function createCreditApplication(payload: {
+  applicant_name: string;
+  applicant_email: string;
+  applicant_phone?: string;
+  applicant_role?: string;
+  company_name?: string;
+  org_nr?: string;
+  product_type: ProductType;
+  requested_limit_sek: number;
+  purpose?: string;
+  consent_accepted: boolean;
+}): Promise<CreditApplicationDetail> {
+  const res = await fetch(`${API_BASE}/api/applications`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function listCreditApplications(
+  status?: ApplicationStatus
+): Promise<CreditApplicationSummary[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await fetch(`${API_BASE}/api/applications${qs}`);
+  return handleResponse<CreditApplicationSummary[]>(res);
+}
+
+export async function getCreditApplicationDetail(
+  applicationId: string
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(`${API_BASE}/api/applications/${encodeURIComponent(applicationId)}`);
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function getApplicantPublicStatus(
+  applicationId: string
+): Promise<ApplicantPublicStatus> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/public-status`
+  );
+  return handleResponse<ApplicantPublicStatus>(res);
+}
+
+export async function getApplicationFortnoxAuthUrl(
+  applicationId: string
+): Promise<FortnoxAuthUrlResponse & { application_id?: string }> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/fortnox/auth-url`
+  );
+  return handleResponse<FortnoxAuthUrlResponse & { application_id?: string }>(res);
+}
+
+export async function authorizeApplicationFortnoxSandbox(
+  applicationId: string,
+  sandboxProfile: SandboxProfileId
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/fortnox/sandbox-authorize`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sandbox_profile: sandboxProfile }),
+    }
+  );
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function uploadApplicationSIE4(
+  applicationId: string,
+  file: File
+): Promise<CreditApplicationDetail> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/upload-sie4`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function resyncApplicationFortnox(
+  applicationId: string
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/resync`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    }
+  );
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function recordOfficerDecision(
+  applicationId: string,
+  payload: {
+    decision: OfficerDecisionType;
+    approved_limit_sek: number;
+    officer_name: string;
+    officer_notes: string;
+  }
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/decision`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function revokeApplicationFortnox(
+  applicationId: string
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/fortnox/revoke`,
+    {
+      method: "POST",
+    }
+  );
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export function productLabelSv(product: ProductType): string {
+  switch (product) {
+    case "CORPORATE_CARD":
+      return "Företagskort (30 dagars kredit)";
+    case "CREDIT_LINE":
+      return "Rörelsekredit";
+    case "INVOICE_CREDIT":
+      return "Fakturakredit";
+  }
+}
+

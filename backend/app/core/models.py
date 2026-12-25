@@ -262,3 +262,100 @@ class UnderwritingDecision(BaseModel):
     soft_flags_triggered: list[str] = Field(default_factory=list)
     limit_waterfall: list[LimitWaterfallStep] = Field(default_factory=list)
     stress_params: StressParameters = Field(default_factory=StressParameters)
+
+
+# ----------------------------------------------------------------------
+# Credit Institution & Customer Application Workflow Schemas
+# ----------------------------------------------------------------------
+
+ApplicationStatus = Literal[
+    "AWAITING_FORTNOX",
+    "UNDERWRITING",
+    "PENDING_REVIEW",
+    "APPROVED_FINAL",
+    "COUNTER_OFFER",
+    "DECLINED_FINAL",
+]
+
+ProductType = Literal["CORPORATE_CARD", "CREDIT_LINE", "INVOICE_CREDIT"]
+OfficerDecisionType = Literal["APPROVED_FINAL", "COUNTER_OFFER", "DECLINED_FINAL"]
+
+
+class FortnoxConnectionMeta(BaseModel):
+    connected: bool = False
+    connection_mode: Literal["live_oauth2", "demo_sandbox", "sie4_upload"] | None = None
+    sandbox_profile: str | None = None
+    company_name: str | None = None
+    org_nr: str | None = None
+    scope: str = "bookkeeping companyinformation"
+    expires_at: str | None = None
+    refresh_expires_at: str | None = None
+    last_synced_at: str | None = None
+
+
+class CreditApplicationSummary(BaseModel):
+    application_id: str
+    created_at: str
+    updated_at: str
+    applicant_name: str
+    applicant_email: str
+    applicant_phone: str = ""
+    applicant_role: str = "VD / Firmatecknare"
+    company_name: str = ""
+    org_nr: str = ""
+    product_type: ProductType = "CORPORATE_CARD"
+    requested_limit_sek: int
+    purpose: str = ""
+    consent_accepted: bool = True
+    consent_timestamp: str
+    fortnox_connected: bool = False
+    fortnox_connection_mode: Literal["live_oauth2", "demo_sandbox", "sie4_upload"] | None = None
+    fortnox_sandbox_profile: str | None = None
+    fortnox_last_synced_at: str | None = None
+    status: ApplicationStatus = "AWAITING_FORTNOX"
+    latest_audit_id: str | None = None
+    engine_verdict: Literal["APPROVED", "MANUAL_REVIEW", "DECLINED"] | None = None
+    engine_risk_grade: Literal["AAA", "AA", "A", "B", "C", "D"] | None = None
+    engine_recommended_limit_sek: int | None = None
+    officer_decision: OfficerDecisionType | None = None
+    officer_approved_limit_sek: int | None = None
+    officer_name: str | None = None
+    officer_notes: str | None = None
+    officer_decided_at: str | None = None
+
+
+class CreditApplicationDetail(CreditApplicationSummary):
+    fortnox: FortnoxConnectionMeta = Field(default_factory=FortnoxConnectionMeta)
+    decision: UnderwritingDecision | None = None
+
+
+class ApplicantPublicStatus(BaseModel):
+    """Customer-facing credit application status shown in the /apply portal."""
+
+    application_id: str
+    created_at: str
+    updated_at: str
+    applicant_name: str
+    applicant_email: str
+    applicant_role: str
+    company_name: str
+    org_nr: str
+    product_type: ProductType
+    requested_limit_sek: int
+    purpose: str
+    status: ApplicationStatus
+    fortnox_connected: bool
+    fortnox_connection_mode: Literal["live_oauth2", "demo_sandbox", "sie4_upload"] | None = None
+    fortnox_last_synced_at: str | None = None
+    preliminary_verdict: Literal["APPROVED", "MANUAL_REVIEW", "DECLINED"] | None = None
+    indicative_limit_sek: int | None = None
+    final_approved_limit_sek: int | None = None
+    officer_decision: OfficerDecisionType | None = None
+    officer_name: str | None = None
+    officer_notes: str | None = None
+    officer_decided_at: str | None = None
+    customer_headline_sv: str
+    customer_message_sv: str
+    key_highlights_sv: list[str] = Field(default_factory=list)
+    latest_audit_id: str | None = None
+

@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+from app.api.routes_applications import sync_application_from_fortnox
 from app.config import settings
 from app.core.models import StressParameters, UnderwritingDecision
 from app.core.sie4_parser import parse_sie4
@@ -34,11 +35,17 @@ def _get_client(request: Request) -> FortnoxClient:
 
 
 @router.get("/auth-url")
-async def get_auth_url(request: Request) -> dict[str, str]:
-    """Generate Fortnox OAuth2 Authorization URL with CSRF state token."""
+async def get_auth_url(
+    request: Request,
+    application_id: str | None = Query(default=None),
+) -> dict[str, str]:
+    """Generate Fortnox OAuth2 Authorization URL with CSRF state (optionally linked to application_id)."""
     oauth = _get_oauth(request)
     origin = str(request.base_url).rstrip("/")
-    return await oauth.build_authorization_url(request_origin=origin)
+    return await oauth.build_authorization_url(
+        request_origin=origin,
+        application_id=application_id,
+    )
 
 
 @router.get("/callback")
@@ -47,30 +54,60 @@ async def oauth_callback(
     code: str = Query(...),
     state: str = Query(...),
 ) -> RedirectResponse:
-    """Exchange Fortnox authorization code for access + rotating refresh tokens and redirect to UI."""
+    """Exchange Fortnox authorization code for tokens.
+
+    - If initiated by a credit applicant (/apply), automatically fetches company info + SIE4,
+      executes deterministic BAS underwriting, updates the application, and redirects to
+      `/apply?application_id=<id>&fortnox=connected`.
+    - If initiated from the operator terminal, stores the operator token and redirects to `/?fortnox=connected`.
+    """
     oauth = _get_oauth(request)
     client = _get_client(request)
+    store = request.app.state.store
     origin = str(request.base_url).rstrip("/")
+
     try:
-        token = await oauth.exchange_code(code=code, state=state, request_origin=origin)
-        # Enrich stored connection with company name & org.nr
-        try:
-            info = await client.fetch_company_info()
-            ci = info.get("CompanyInformation", {})
-            await request.app.state.store.upsert_oauth_token(
-                provider="fortnox",
-                access_token=token.access_token,
-                refresh_token=token.refresh_token,
-                token_type=token.token_type,
-                scope=token.scope,
-                company_name=ci.get("CompanyName"),
-                org_nr=ci.get("OrganizationNumber"),
-                mode=token.mode,
-            )
-        except Exception:
-            pass
+        token, application_id = await oauth.exchange_code(
+            code=code, state=state, request_origin=origin
+        )
     except FortnoxOAuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # Applicant OAuth2 flow: auto-ingest live SIE4 + underwrite immediately
+    if application_id:
+        try:
+            await sync_application_from_fortnox(
+                store=store,
+                client=client,
+                application_id=application_id,
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Fortnox anslöts men hämtning av SIE4 misslyckades: {exc}",
+            ) from exc
+
+        redirect_target = (
+            f"{settings.effective_frontend_url}/apply?application_id={application_id}&fortnox=connected"
+        )
+        return RedirectResponse(url=redirect_target, status_code=302)
+
+    # Operator ad-hoc terminal flow
+    try:
+        info = await client.fetch_company_info(provider=token.provider)
+        ci = info.get("CompanyInformation", {})
+        await store.upsert_oauth_token(
+            provider=token.provider,
+            access_token=token.access_token,
+            refresh_token=token.refresh_token,
+            token_type=token.token_type,
+            scope=token.scope,
+            company_name=ci.get("CompanyName"),
+            org_nr=ci.get("OrganizationNumber"),
+            mode=token.mode,
+        )
+    except Exception:
+        pass
 
     redirect_target = f"{settings.effective_frontend_url}/?fortnox=connected"
     return RedirectResponse(url=redirect_target, status_code=302)
@@ -123,7 +160,7 @@ async def connect_sandbox(
 
 @router.post("/disconnect")
 async def disconnect_fortnox(request: Request) -> dict:
-    """Remove stored Fortnox OAuth2 tokens."""
+    """Remove stored global Fortnox OAuth2 tokens."""
     await request.app.state.store.delete_oauth_token("fortnox")
     return {"connected": False, "fortnox_mode": settings.fortnox_mode}
 

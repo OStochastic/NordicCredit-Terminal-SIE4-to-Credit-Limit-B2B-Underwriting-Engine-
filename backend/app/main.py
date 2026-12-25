@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes_applications import router as applications_router
 from app.api.routes_fortnox import router as fortnox_router
 from app.api.routes_reports import router as reports_router
 from app.api.routes_underwrite import router as underwrite_router
@@ -29,8 +30,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
 
     app = FastAPI(
         title="NordicCredit Terminal API",
-        description="Deterministic Swedish SIE4-to-Credit-Limit B2B Underwriting Engine",
-        version="1.0.0",
+        description="Deterministic Swedish SIE4-to-Credit-Limit B2B Underwriting Engine & Credit Institution Portal",
+        version="2.0.0",
         lifespan=lifespan,
     )
 
@@ -57,6 +58,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
+    app.include_router(applications_router)
     app.include_router(underwrite_router)
     app.include_router(fortnox_router)
     app.include_router(reports_router)
