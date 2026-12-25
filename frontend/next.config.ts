@@ -12,13 +12,14 @@ const nextConfig: NextConfig = {
       ];
     }
 
-    // Only proxy /api to local FastAPI during standalone local development (`npm run dev`).
-    // Under Vercel (`vercel dev`, preview, or production), top-level vercel.json rewrites route /api/(.*) to backend.
+    // Proxy /api to local FastAPI (explicit IPv4 127.0.0.1 to avoid IPv6 ::1 resolution issues)
+    // during standalone local development (`npm run dev`).
+    // Under Vercel Multi-Services (`vercel dev`, preview, or production), top-level vercel.json rewrites handle /api/(.*).
     if (process.env.NODE_ENV === "development" && !process.env.VERCEL) {
       return [
         {
           source: "/api/:path*",
-          destination: "http://localhost:8000/api/:path*",
+          destination: "http://127.0.0.1:8000/api/:path*",
         },
       ];
     }

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { RotateCcw, SlidersHorizontal } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { ProductType, UnderwritingDecision, formatSEK } from "@/lib/api";
 
 interface StressTestPanelProps {
@@ -49,20 +49,17 @@ export function StressTestPanel({
   return (
     <section
       id="stress-test-panel"
-      className="terminal-panel flex flex-col justify-between rounded-md p-4"
+      className="ramp-card flex flex-col justify-between rounded-2xl p-5"
     >
       <div>
-        <div className="flex items-center justify-between border-b border-[#1E293B] pb-3">
+        <div className="flex items-start justify-between gap-2 border-b border-zinc-100 pb-3.5">
           <div>
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal className="h-4 w-4 text-sky-400" />
-              <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
-                Policy &amp; Stress-Test Lab
-              </h2>
-            </div>
-            <p className="mt-0.5 text-[11px] text-slate-400">
-              Live deterministic recalculation via{" "}
-              <code className="font-mono text-[10px] text-sky-300">/api/underwrite/simulate</code>
+            <h2 className="text-sm font-semibold tracking-[-0.015em] text-[#111111]">
+              Stresstest &amp; Policy-labb
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-500">
+              Live deterministisk omräkning via{" "}
+              <code className="font-mono text-[10px] text-zinc-700">/api/underwrite/simulate</code>
             </p>
           </div>
 
@@ -71,25 +68,25 @@ export function StressTestPanel({
             type="button"
             disabled={!isModified}
             onClick={onReset}
-            className="flex items-center gap-1 rounded border border-[#1E293B] bg-[#0F151D] px-2 py-1 font-mono text-[10px] text-slate-300 transition-colors hover:border-sky-500/40 hover:text-sky-300 disabled:opacity-40"
+            className="ramp-btn-secondary inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] disabled:opacity-40"
           >
             <RotateCcw className="h-3 w-3" />
-            <span>Reset</span>
+            <span>Återställ</span>
           </button>
         </div>
 
-        <div className="mt-3.5 space-y-4">
-          {/* Product Formula Simulator */}
+        <div className="mt-4 space-y-4">
+          {/* Product Formula Selector */}
           <div>
-            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-              Product Capacity Formula / Produktformel
+            <div className="mb-1.5 text-[11px] font-medium text-zinc-600">
+              Produktformel (kapacitetsmodell)
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 gap-1 rounded-xl border border-zinc-200 bg-[#F7F7F5] p-1">
               {(
                 [
-                  { id: "CORPORATE_CARD", label: "Företagskort" },
-                  { id: "INVOICE_CREDIT", label: "Fakturakredit" },
-                  { id: "CREDIT_LINE", label: "Rörelsekredit" },
+                  { id: "CORPORATE_CARD", label: "Kort" },
+                  { id: "INVOICE_CREDIT", label: "Faktura" },
+                  { id: "CREDIT_LINE", label: "Rörelse" },
                 ] as const
               ).map((opt) => (
                 <button
@@ -97,10 +94,10 @@ export function StressTestPanel({
                   id={`stress-product-${opt.id}`}
                   type="button"
                   onClick={() => onChangeProductType(opt.id)}
-                  className={`rounded border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                  className={`rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors ${
                     productType === opt.id
-                      ? "border-sky-500/60 bg-sky-500/15 text-sky-200"
-                      : "border-[#1E293B] bg-[#0F151D] text-slate-400 hover:text-slate-200"
+                      ? "bg-[#111111] text-white"
+                      : "text-zinc-600 hover:text-[#111111]"
                   }`}
                 >
                   {opt.label}
@@ -112,20 +109,17 @@ export function StressTestPanel({
           {/* Slider 1: Revenue Shock */}
           <div>
             <div className="flex items-center justify-between text-xs">
-              <label
-                htmlFor="slider-revenue-shock"
-                className="font-medium text-slate-200"
-              >
-                Revenue Shock (3000–3799)
+              <label htmlFor="slider-revenue-shock" className="font-medium text-zinc-700">
+                Omsättningschock (3000–3799)
               </label>
               <span
                 id="value-revenue-shock"
                 className={`font-mono text-xs font-bold tabular-nums ${
                   revenueShockPct < 0
-                    ? "text-rose-400"
+                    ? "text-[#991B1B]"
                     : revenueShockPct > 0
-                    ? "text-emerald-400"
-                    : "text-slate-300"
+                    ? "text-[#065F46]"
+                    : "text-[#111111]"
                 }`}
               >
                 {revenueShockPct > 0 ? "+" : ""}
@@ -140,28 +134,25 @@ export function StressTestPanel({
               step={5}
               value={revenueShockPct}
               onChange={(e) => onChangeRevenueShock(Number(e.target.value))}
-              className="terminal-slider mt-2 w-full"
+              className="ramp-slider mt-2 w-full"
             />
-            <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
-              <span>-50% Severe</span>
-              <span>0% Base</span>
-              <span>+20% Growth</span>
+            <div className="mt-1 flex justify-between font-mono text-[10px] text-zinc-400">
+              <span>-50%</span>
+              <span>0% Bas</span>
+              <span>+20%</span>
             </div>
           </div>
 
           {/* Slider 2: Short-Term Debt Shock */}
           <div>
             <div className="flex items-center justify-between text-xs">
-              <label
-                htmlFor="slider-st-debt-shock"
-                className="font-medium text-slate-200"
-              >
-                Short-Term Debt Shock (24xx–29xx)
+              <label htmlFor="slider-st-debt-shock" className="font-medium text-zinc-700">
+                Kortfristig skuldökning (24xx–29xx)
               </label>
               <span
                 id="value-st-debt-shock"
                 className={`font-mono text-xs font-bold tabular-nums ${
-                  stDebtShockPct > 0 ? "text-amber-400" : "text-slate-300"
+                  stDebtShockPct > 0 ? "text-[#92400E]" : "text-[#111111]"
                 }`}
               >
                 +{stDebtShockPct}%
@@ -175,27 +166,24 @@ export function StressTestPanel({
               step={5}
               value={stDebtShockPct}
               onChange={(e) => onChangeStDebtShock(Number(e.target.value))}
-              className="terminal-slider mt-2 w-full"
+              className="ramp-slider mt-2 w-full"
             />
-            <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
-              <span>0% Base</span>
-              <span>+25% Crunch</span>
-              <span>+50% Surge</span>
+            <div className="mt-1 flex justify-between font-mono text-[10px] text-zinc-400">
+              <span>0% Bas</span>
+              <span>+25%</span>
+              <span>+50%</span>
             </div>
           </div>
 
           {/* Slider 3: Policy Max Cap % */}
           <div>
             <div className="flex items-center justify-between text-xs">
-              <label
-                htmlFor="slider-policy-cap"
-                className="font-medium text-slate-200"
-              >
-                Policy Limit Cap (% of 1M SEK)
+              <label htmlFor="slider-policy-cap" className="font-medium text-zinc-700">
+                Policytak (% av 1M SEK)
               </label>
               <span
                 id="value-policy-cap"
-                className="font-mono text-xs font-bold text-sky-300 tabular-nums"
+                className="font-mono text-xs font-bold text-[#111111] tabular-nums"
               >
                 {policyCapPct}% ({formatSEK(1_000_000 * (policyCapPct / 100), true)})
               </span>
@@ -208,9 +196,9 @@ export function StressTestPanel({
               step={5}
               value={policyCapPct}
               onChange={(e) => onChangePolicyCap(Number(e.target.value))}
-              className="terminal-slider mt-2 w-full"
+              className="ramp-slider mt-2 w-full"
             />
-            <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-500">
+            <div className="mt-1 flex justify-between font-mono text-[10px] text-zinc-400">
               <span>10% (100k)</span>
               <span>100% (1M)</span>
               <span>150% (1.5M)</span>
@@ -219,23 +207,23 @@ export function StressTestPanel({
         </div>
       </div>
 
-      {/* Live Stress Delta Readout */}
-      <div className="terminal-subpanel mt-4 rounded p-3">
-        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-slate-400">
-          <span>Simulated Impact vs. Baseline</span>
-          {simulating && <span className="text-sky-400">COMPUTING...</span>}
+      {/* Simulated Delta Footer */}
+      <div className="mt-4 rounded-xl border border-zinc-200 bg-[#F7F7F5] p-3">
+        <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+          <span>Simulerad effekt mot bas</span>
+          {simulating && <span className="font-mono text-[#111111]">RÄKNAR…</span>}
         </div>
         <div className="mt-2 grid grid-cols-3 gap-2 font-mono tabular-nums">
           <div>
-            <div className="text-[10px] text-slate-500">Limit Δ</div>
+            <div className="text-[10px] text-zinc-400">Limit Δ</div>
             <div
               id="stress-delta-limit"
               className={`text-xs font-bold ${
                 limitDiff < 0
-                  ? "text-rose-400"
+                  ? "text-[#991B1B]"
                   : limitDiff > 0
-                  ? "text-emerald-400"
-                  : "text-slate-300"
+                  ? "text-[#065F46]"
+                  : "text-[#111111]"
               }`}
             >
               {limitDiff > 0 ? "+" : ""}
@@ -243,15 +231,15 @@ export function StressTestPanel({
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-slate-500">Altman Z&apos;&apos; Δ</div>
+            <div className="text-[10px] text-zinc-400">Altman Z&apos;&apos; Δ</div>
             <div
               id="stress-delta-z"
               className={`text-xs font-bold ${
                 zDiff < -0.01
-                  ? "text-rose-400"
+                  ? "text-[#991B1B]"
                   : zDiff > 0.01
-                  ? "text-emerald-400"
-                  : "text-slate-300"
+                  ? "text-[#065F46]"
+                  : "text-[#111111]"
               }`}
             >
               {zDiff > 0 ? "+" : ""}
@@ -259,11 +247,11 @@ export function StressTestPanel({
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-slate-500">Grade Shift</div>
-            <div id="stress-grade-shift" className="text-xs font-bold text-slate-100">
+            <div className="text-[10px] text-zinc-400">Betyg</div>
+            <div id="stress-grade-shift" className="text-xs font-bold text-[#111111]">
               {baselineDecision && baselineDecision.risk_grade !== decision.risk_grade
                 ? `${baselineDecision.risk_grade} → ${decision.risk_grade}`
-                : `${decision.risk_grade} (unchanged)`}
+                : `${decision.risk_grade}`}
             </div>
           </div>
         </div>

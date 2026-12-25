@@ -2,17 +2,8 @@
 
 import React from "react";
 import Link from "next/link";
-import {
-  ArrowUpRight,
-  Building2,
-  Landmark,
-  ShieldCheck,
-} from "lucide-react";
-import {
-  FortnoxStatus,
-  UnderwritingDecision,
-  formatDateYYYYMMDD,
-} from "@/lib/api";
+import { ArrowUpRight, CheckCircle2 } from "lucide-react";
+import { FortnoxStatus, UnderwritingDecision } from "@/lib/api";
 
 export type DemoId =
   | "healthy_saas"
@@ -27,33 +18,36 @@ interface TerminalHeaderProps {
   fortnoxStatus: FortnoxStatus | null;
 }
 
-const SOURCE_LABELS: Record<UnderwritingDecision["data_source"], { text: string; tone: string }> = {
-  FILE_UPLOAD: { text: "FILE UPLOAD", tone: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
-  MANUAL_SIE4_UPLOAD: {
-    text: "MANUAL SIE4",
-    tone: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  },
-  FORTNOX_OAUTH: {
-    text: "FORTNOX OAUTH2",
-    tone: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  },
-  FORTNOX_LIVE: {
-    text: "FORTNOX LIVE",
-    tone: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  },
-  FORTNOX_SANDBOX: {
-    text: "FORTNOX OAUTH",
-    tone: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  },
-  DEMO_FIXTURE: {
-    text: "DEMO FIXTURE",
-    tone: "bg-slate-700/60 text-slate-300 border-slate-600/60",
-  },
-  SIMULATION: {
-    text: "STRESS SIMULATION",
-    tone: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  },
-};
+export function NordicCreditMark({ subtitle = "Underwriting" }: { subtitle?: string }) {
+  return (
+    <div className="flex items-center gap-2.5 min-w-0">
+      {/* Ramp-style geometric slash mark */}
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#111111] text-[#E4F629]">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M3 12.5L10.8 3.5H13.5L5.7 12.5H3Z"
+            fill="currentColor"
+          />
+          <circle cx="11.5" cy="11.5" r="1.7" fill="currentColor" />
+        </svg>
+      </span>
+      <div className="flex items-baseline gap-2 min-w-0">
+        <span className="text-[17px] font-semibold tracking-[-0.03em] text-[#111111] whitespace-nowrap">
+          NordicCredit
+        </span>
+        <span className="hidden sm:inline-block rounded-full border border-zinc-200 bg-[#F7F7F5] px-2 py-0.5 text-[11px] font-medium text-zinc-600 whitespace-nowrap">
+          {subtitle}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function TerminalHeader({
   decision,
@@ -61,85 +55,73 @@ export function TerminalHeader({
   pendingCount,
   fortnoxStatus,
 }: TerminalHeaderProps) {
-  const sourceStyle = decision ? SOURCE_LABELS[decision.data_source] : null;
-
   return (
-    <header className="sticky top-0 z-30 border-b border-[#1E293B] bg-[#0B0F14]/95 backdrop-blur">
-      <div className="mx-auto max-w-[1600px] px-4 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Brand + Active Company Pill */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded border border-sky-500/40 bg-sky-500/10 text-sky-400">
-                <Landmark className="h-4 w-4" />
-              </div>
-              <div>
-                <h1 className="font-mono text-xs font-bold tracking-[0.14em] text-slate-100">
-                  NORDIC CREDIT INSTITUT <span className="text-slate-500">//</span>{" "}
-                  <span className="text-sky-400">KREDITPRÖVNINGSTERMINAL</span>
-                </h1>
-                <div className="flex items-center gap-2 text-[10px] font-mono text-slate-400">
-                  <span>POLICY {decision?.policy_version || "2026.2"}</span>
-                  <span>•</span>
-                  <span>BANKID + PSD2 + FORTNOX OAUTH2</span>
-                  <span>•</span>
-                  <span>BAS 2024/2026 &amp; ABL 25:13 / 21:1</span>
-                </div>
-              </div>
-            </div>
+    <header className="sticky top-0 z-30">
+      {/* Slim #111111 Institutional Policy Announcement Strip */}
+      <div className="bg-[#111111] text-white">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-1.5 text-[11px] sm:text-xs">
+          <div className="flex items-center gap-2 min-w-0 truncate text-zinc-300">
+            <span className="font-mono font-semibold text-[#E4F629] shrink-0">
+              Policy {decision?.policy_version || "2026.2"}
+            </span>
+            <span className="hidden sm:inline text-zinc-600">·</span>
+            <span className="hidden sm:inline truncate">BankID + PSD2 + Fortnox OAuth2</span>
+            <span className="hidden md:inline text-zinc-600">·</span>
+            <span className="hidden md:inline">BAS 2024/2026 &amp; ABL 25:13 / 21:1</span>
+          </div>
+          <Link
+            href="/apply"
+            className="shrink-0 font-medium text-white underline-offset-4 hover:text-[#E4F629] hover:underline whitespace-nowrap"
+          >
+            Kundportal →
+          </Link>
+        </div>
+      </div>
+
+      {/* Main White Sticky Navbar */}
+      <div className="border-b border-zinc-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <Link href="/" className="min-w-0">
+              <NordicCreditMark subtitle="Underwriting Terminal" />
+            </Link>
 
             {decision && (
-              <div className="hidden xl:flex items-center gap-2 rounded border border-[#1E293B] bg-[#131A22] px-2.5 py-1">
-                <Building2 className="h-3.5 w-3.5 text-slate-400" />
+              <div className="hidden lg:flex items-center gap-2 rounded-full border border-zinc-200 bg-[#F7F7F5] px-3 py-1 text-xs">
                 {activeApplicationId && (
-                  <span className="font-mono text-[10px] font-bold text-sky-400">
+                  <span className="font-mono text-[11px] font-semibold text-zinc-500">
                     {activeApplicationId}
                   </span>
                 )}
-                <span className="text-xs font-semibold text-slate-100">
+                <span className="font-semibold text-[#111111] truncate max-w-[200px]">
                   {decision.statements.company_name}
                 </span>
-                <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
                   {decision.statements.org_nr || "N/A"}
                 </span>
-                <span className="text-slate-600">|</span>
-                <span className="font-mono text-[10px] text-slate-400 tabular-nums">
-                  FY {formatDateYYYYMMDD(decision.statements.fiscal_year_start)}–
-                  {formatDateYYYYMMDD(decision.statements.fiscal_year_end)}
-                </span>
-                {sourceStyle && (
-                  <span
-                    className={`ml-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider ${sourceStyle.tone}`}
-                  >
-                    {sourceStyle.text}
-                  </span>
-                )}
               </div>
             )}
           </div>
 
-          {/* Right controls: Institution Status + Customer Portal Switcher */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="hidden sm:flex items-center gap-2 rounded border border-[#1E293B] bg-[#0F151D] px-2.5 py-1 font-mono text-[10px] text-slate-400">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-              <span>
-                FORTNOX API:{" "}
-                <strong className="text-emerald-300">
-                  {fortnoxStatus?.fortnox_mode === "live_oauth2" ? "LIVE OAUTH2" : "SANDBOX OAUTH2"}
-                </strong>
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="hidden md:flex items-center gap-1.5 rounded-full border border-zinc-200 bg-[#F7F7F5] px-3 py-1 text-xs text-zinc-700">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              <span className="font-medium">
+                Fortnox{" "}
+                {fortnoxStatus?.fortnox_mode === "live_oauth2" ? "Live" : "Sandbox"}
               </span>
-              <span className="text-slate-700">|</span>
-              <span>
-                KÖ: <strong className="text-sky-300 tabular-nums">{pendingCount} VÄNTAR</strong>
+              <span className="text-zinc-300">|</span>
+              <span className="font-mono text-[11px] font-semibold text-[#111111] tabular-nums">
+                {pendingCount} i kö
               </span>
             </div>
 
             <Link
               id="header-customer-apply-link"
               href="/apply"
-              className="flex items-center gap-1.5 rounded border border-emerald-500/45 bg-emerald-600/90 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-500"
+              className="ramp-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs sm:text-[13px] whitespace-nowrap"
             >
-              <span>Kundportal: Ansök med Fortnox</span>
+              <span>Ansök med Fortnox</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>

@@ -9,14 +9,13 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        terminal: {
-          bg: "#0B0F14",
-          panel: "#131A22",
-          panelAlt: "#0F151D",
-          border: "#1E293B",
-          borderStrong: "#334155",
-          text: "#E2E8F0",
-          muted: "#8B9BB4",
+        ramp: {
+          lime: "#E4F629",
+          limeHover: "#D6EA1E",
+          ink: "#111111",
+          muted: "#52525B",
+          alabaster: "#F7F7F5",
+          hairline: "#E5E7EB",
         },
       },
       fontFamily: {

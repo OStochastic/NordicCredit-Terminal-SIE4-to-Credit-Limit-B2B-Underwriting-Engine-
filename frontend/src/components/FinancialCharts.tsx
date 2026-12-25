@@ -13,7 +13,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Activity } from "lucide-react";
 import { FinancialStatements, formatSEK } from "@/lib/api";
 
 interface FinancialChartsProps {
@@ -31,19 +30,21 @@ function CustomTooltip({
 }) {
   if (!active || !payload || payload.length === 0) return null;
   return (
-    <div className="rounded border border-[#334155] bg-[#0B0F14]/95 px-3 py-2 font-mono text-[11px] shadow-xl">
-      <div className="mb-1 border-b border-[#1E293B] pb-1 font-bold text-slate-200">{label}</div>
+    <div className="rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 font-mono text-[11px] shadow-lg">
+      <div className="mb-1.5 border-b border-zinc-100 pb-1 font-semibold text-[#111111]">
+        {label}
+      </div>
       <div className="space-y-1">
         {payload.map((entry) => (
           <div key={entry.name} className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5 text-slate-300">
+            <span className="flex items-center gap-1.5 text-zinc-600">
               <span
-                className="inline-block h-2 w-2 rounded-sm"
+                className="inline-block h-2 w-2 rounded-full"
                 style={{ backgroundColor: entry.color }}
               />
               {entry.name}
             </span>
-            <span className="font-semibold text-slate-100 tabular-nums">
+            <span className="font-semibold text-[#111111] tabular-nums">
               {formatSEK(entry.value)}
             </span>
           </div>
@@ -67,31 +68,27 @@ export function FinancialCharts({ statements }: FinancialChartsProps) {
   return (
     <section
       id="financial-charts"
-      className="terminal-panel flex flex-col rounded-md p-4"
+      className="ramp-card flex flex-col rounded-2xl p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E293B] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-3.5">
         <div>
-          <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-sky-400" />
-            <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
-              Monthly Ledger Time Series (#VER)
-            </h2>
-          </div>
-          <p className="mt-0.5 text-[11px] text-slate-400">
-            Reconstructed directly from voucher dates — tracking Cash (19xx), Revenue (3xxx), and
-            Short-Term Debt (24xx–29xx)
+          <h2 className="text-sm font-semibold tracking-[-0.015em] text-[#111111]">
+            Månadsutveckling från huvudbok (#VER)
+          </h2>
+          <p className="mt-0.5 text-xs text-zinc-500">
+            Kassa (19xx), omsättning (3xxx) och kortfristiga skulder (24xx–29xx) per månad
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {statements.st_debt_3m_growth_pct !== null && (
-            <div className="hidden sm:flex items-center gap-2 font-mono text-[10px] tabular-nums">
-              <span className="text-slate-500">3M ST DEBT:</span>
+            <div className="hidden sm:flex items-center gap-2 rounded-full border border-zinc-200 bg-[#F7F7F5] px-3 py-1 font-mono text-[10px] tabular-nums">
+              <span className="text-zinc-500">3M SKULD:</span>
               <span
                 className={
                   statements.st_debt_3m_growth_pct > 30
-                    ? "font-bold text-amber-400"
-                    : "text-slate-300"
+                    ? "font-bold text-[#92400E]"
+                    : "font-semibold text-[#111111]"
                 }
               >
                 {statements.st_debt_3m_growth_pct > 0 ? "+" : ""}
@@ -99,13 +96,13 @@ export function FinancialCharts({ statements }: FinancialChartsProps) {
               </span>
               {statements.ap_2440_3m_growth_pct !== null && (
                 <>
-                  <span className="text-slate-700">|</span>
-                  <span className="text-slate-500">2440 AP:</span>
+                  <span className="text-zinc-300">|</span>
+                  <span className="text-zinc-500">2440 AP:</span>
                   <span
                     className={
                       statements.ap_2440_3m_growth_pct > 30
-                        ? "font-bold text-amber-400"
-                        : "text-slate-300"
+                        ? "font-bold text-[#92400E]"
+                        : "font-semibold text-[#111111]"
                     }
                   >
                     {statements.ap_2440_3m_growth_pct > 0 ? "+" : ""}
@@ -116,30 +113,30 @@ export function FinancialCharts({ statements }: FinancialChartsProps) {
             </div>
           )}
 
-          <div className="flex rounded border border-[#1E293B] bg-[#0F151D] p-0.5 font-mono text-[10px]">
+          <div className="flex rounded-xl border border-zinc-200 bg-[#F7F7F5] p-0.5 text-xs">
             <button
               id="chart-tab-liquidity"
               type="button"
               onClick={() => setChartTab("liquidity")}
-              className={`rounded px-2.5 py-1 transition-colors ${
+              className={`rounded-lg px-3 py-1 text-[11px] font-medium transition-colors ${
                 chartTab === "liquidity"
-                  ? "bg-[#1E293B] text-slate-100"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-white text-[#111111] shadow-sm"
+                  : "text-zinc-600 hover:text-[#111111]"
               }`}
             >
-              Cash vs. ST Debt
+              Kassa vs. Skuld
             </button>
             <button
               id="chart-tab-pnl"
               type="button"
               onClick={() => setChartTab("pnl")}
-              className={`rounded px-2.5 py-1 transition-colors ${
+              className={`rounded-lg px-3 py-1 text-[11px] font-medium transition-colors ${
                 chartTab === "pnl"
-                  ? "bg-[#1E293B] text-slate-100"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-white text-[#111111] shadow-sm"
+                  : "text-zinc-600 hover:text-[#111111]"
               }`}
             >
-              Revenue vs. OPEX
+              Intäkter vs. OPEX
             </button>
           </div>
         </div>
@@ -147,32 +144,32 @@ export function FinancialCharts({ statements }: FinancialChartsProps) {
 
       <div className="mt-4 h-[290px] w-full">
         {data.length === 0 ? (
-          <div className="flex h-full items-center justify-center font-mono text-xs text-slate-500">
-            No monthly #VER voucher dates available in this SIE4 file.
+          <div className="flex h-full items-center justify-center font-mono text-xs text-zinc-400">
+            Inga månatliga #VER-verifikationer tillgängliga i denna SIE4-fil.
           </div>
         ) : chartTab === "liquidity" ? (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
               <defs>
-                <linearGradient id="cashFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.28} />
-                  <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                <linearGradient id="cashFillLight" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#111111" stopOpacity={0.14} />
+                  <stop offset="95%" stopColor="#111111" stopOpacity={0.01} />
                 </linearGradient>
-                <linearGradient id="stDebtFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.22} />
-                  <stop offset="95%" stopColor="#F59E0B" stopOpacity={0.02} />
+                <linearGradient id="stDebtFillLight" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#D97706" stopOpacity={0.16} />
+                  <stop offset="95%" stopColor="#D97706" stopOpacity={0.01} />
                 </linearGradient>
               </defs>
-              <CartesianGrid stroke="#1E293B" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid stroke="#F4F4F5" vertical={false} />
               <XAxis
                 dataKey="month"
-                stroke="#64748B"
-                tick={{ fill: "#94A3B8", fontSize: 10, fontFamily: "var(--font-jetbrains-mono)" }}
+                stroke="#D4D4D8"
+                tick={{ fill: "#71717A", fontSize: 10, fontFamily: "var(--font-jetbrains-mono)" }}
               />
               <YAxis
                 tickFormatter={formatAxis}
-                stroke="#64748B"
-                tick={{ fill: "#94A3B8", fontSize: 10, fontFamily: "var(--font-jetbrains-mono)" }}
+                stroke="#D4D4D8"
+                tick={{ fill: "#71717A", fontSize: 10, fontFamily: "var(--font-jetbrains-mono)" }}
                 width={52}
               />
               <Tooltip content={<CustomTooltip />} />
@@ -182,24 +179,24 @@ export function FinancialCharts({ statements }: FinancialChartsProps) {
               <Area
                 type="monotone"
                 dataKey="ending_cash"
-                name="Cash & Bank (19xx)"
-                stroke="#10B981"
+                name="Kassa & Bank (19xx)"
+                stroke="#111111"
                 strokeWidth={2}
-                fill="url(#cashFill)"
+                fill="url(#cashFillLight)"
               />
               <Area
                 type="monotone"
                 dataKey="ending_short_term_debt"
-                name="Short-Term Debt (24xx-29xx)"
-                stroke="#F59E0B"
+                name="Kortfristiga skulder (24xx–29xx)"
+                stroke="#D97706"
                 strokeWidth={2}
-                fill="url(#stDebtFill)"
+                fill="url(#stDebtFillLight)"
               />
               <Line
                 type="monotone"
                 dataKey="ending_accounts_payable"
-                name="Accounts Payable (2440)"
-                stroke="#EF4444"
+                name="Leverantörsskulder (2440)"
+                stroke="#DC2626"
                 strokeWidth={1.75}
                 strokeDasharray="4 3"
                 dot={false}
@@ -209,16 +206,16 @@ export function FinancialCharts({ statements }: FinancialChartsProps) {
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="#1E293B" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid stroke="#F4F4F5" vertical={false} />
               <XAxis
                 dataKey="month"
-                stroke="#64748B"
-                tick={{ fill: "#94A3B8", fontSize: 10, fontFamily: "var(--font-jetbrains-mono)" }}
+                stroke="#D4D4D8"
+                tick={{ fill: "#71717A", fontSize: 10, fontFamily: "var(--font-jetbrains-mono)" }}
               />
               <YAxis
                 tickFormatter={formatAxis}
-                stroke="#64748B"
-                tick={{ fill: "#94A3B8", fontSize: 10, fontFamily: "var(--font-jetbrains-mono)" }}
+                stroke="#D4D4D8"
+                tick={{ fill: "#71717A", fontSize: 10, fontFamily: "var(--font-jetbrains-mono)" }}
                 width={52}
               />
               <Tooltip content={<CustomTooltip />} />
@@ -227,25 +224,25 @@ export function FinancialCharts({ statements }: FinancialChartsProps) {
               />
               <Bar
                 dataKey="revenue"
-                name="Monthly Revenue (3xxx)"
-                fill="#38BDF8"
-                radius={[2, 2, 0, 0]}
+                name="Månadsomsättning (3xxx)"
+                fill="#111111"
+                radius={[4, 4, 0, 0]}
                 maxBarSize={24}
               />
               <Bar
                 dataKey="opex_and_payroll"
-                name="OPEX & Payroll (5xxx-76xx)"
-                fill="#64748B"
-                radius={[2, 2, 0, 0]}
+                name="OPEX & Personal (5xxx–76xx)"
+                fill="#D4D4D8"
+                radius={[4, 4, 0, 0]}
                 maxBarSize={24}
               />
               <Line
                 type="monotone"
                 dataKey="ending_cash"
-                name="Month-End Cash (19xx)"
-                stroke="#10B981"
-                strokeWidth={2}
-                dot={{ r: 2 }}
+                name="Kassa (19xx)"
+                stroke="#65A30D"
+                strokeWidth={2.25}
+                dot={{ r: 2.5, fill: "#E4F629", stroke: "#111111", strokeWidth: 1.5 }}
               />
             </ComposedChart>
           </ResponsiveContainer>

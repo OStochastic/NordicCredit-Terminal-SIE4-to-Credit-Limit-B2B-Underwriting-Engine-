@@ -8,14 +8,11 @@ import {
   ExternalLink,
   FileSignature,
   Fingerprint,
-  Gavel,
   Mail,
   Phone,
   RefreshCw,
   Scale,
-  ShieldCheck,
   Unlink,
-  UserCheck,
   Users,
 } from "lucide-react";
 import {
@@ -23,7 +20,7 @@ import {
   FOUR_EYES_THRESHOLD_SEK,
   OfficerDecisionType,
   formatSEK,
-  productLabelBilingual,
+  productLabelSv,
   signatoryLabelSv,
 } from "@/lib/api";
 
@@ -69,7 +66,6 @@ export function OfficerDecisionPanel({
   );
   const [officerNotes, setOfficerNotes] = useState<string>(application.officer_notes || "");
 
-  // Four-Eyes Second Approver inputs
   const [secondApproverName, setSecondApproverName] = useState<string>(
     "Kreditchef · A. Bergström"
   );
@@ -125,100 +121,98 @@ export function OfficerDecisionPanel({
   return (
     <section
       id="officer-decision-panel"
-      className="terminal-panel rounded-md p-4"
+      className="ramp-card rounded-2xl p-5"
       aria-label="Kundärende, BankID-verifiering, Fortnox-åtkomst och kreditbeslut"
     >
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* Left: Applicant Dossier, BankID/Signatory Proof & Fortnox OAuth2 */}
-        <div className="space-y-3 xl:col-span-6 xl:border-r xl:border-[#1E293B] xl:pr-4">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        {/* Left: Applicant Dossier, BankID Proof & Fortnox Sync */}
+        <div className="space-y-4 xl:col-span-6 xl:border-r xl:border-zinc-200 xl:pr-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <UserCheck className="h-4 w-4 text-sky-400" />
-              <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
-                Kundärende {application.application_id}
-              </h2>
-              <span className="rounded bg-[#0F151D] px-2 py-0.5 font-mono text-[10px] text-sky-300">
-                {productLabelBilingual(application.product_type)}
+              <span className="font-mono text-xs font-semibold text-zinc-500">
+                {application.application_id}
+              </span>
+              <span className="rounded-full border border-zinc-200 bg-[#F7F7F5] px-2.5 py-0.5 text-[11px] font-medium text-zinc-700">
+                {productLabelSv(application.product_type)}
               </span>
             </div>
 
             <Link
               id="officer-open-customer-view"
               href={`/apply?application_id=${encodeURIComponent(application.application_id)}`}
-              className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-sky-400 hover:text-sky-300"
+              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-[#111111]"
             >
-              <span>Kundens vy (/apply)</span>
-              <ExternalLink className="h-3 w-3" />
+              <span>Öppna kundvy</span>
+              <ExternalLink className="h-3.5 w-3.5" />
             </Link>
           </div>
 
-          {/* Applicant Contact, Request & BankID Signatory Proof */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <div className="terminal-subpanel rounded p-2.5 text-xs">
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-zinc-200 bg-[#F7F7F5] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-zinc-500">
                   Sökande &amp; BankID
                 </span>
                 {application.bankid_upfront_verified && (
-                  <span className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-300">
-                    <Fingerprint className="h-2.5 w-2.5" />
-                    BankID OK
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#065F46]">
+                    <Fingerprint className="h-3 w-3" />
+                    BankID
                   </span>
                 )}
               </div>
-              <div className="mt-1 font-semibold text-slate-100">
-                {application.applicant_name}{" "}
-                <span className="font-normal text-slate-400">({application.applicant_role})</span>
+              <div className="mt-1.5 text-sm font-semibold text-[#111111]">
+                {application.applicant_name}
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] text-slate-400">
-                <span className="inline-flex items-center gap-1">
-                  <Mail className="h-3 w-3 text-slate-500" />
-                  {application.applicant_email}
-                </span>
+              <div className="text-xs text-zinc-500">{application.applicant_role}</div>
+              <div className="mt-2 space-y-0.5 font-mono text-[11px] text-zinc-600">
+                <div className="flex items-center gap-1.5 truncate">
+                  <Mail className="h-3 w-3 shrink-0 text-zinc-400" />
+                  <span className="truncate">{application.applicant_email}</span>
+                </div>
                 {application.applicant_phone && (
-                  <span className="inline-flex items-center gap-1">
-                    <Phone className="h-3 w-3 text-slate-500" />
-                    {application.applicant_phone}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Phone className="h-3 w-3 shrink-0 text-zinc-400" />
+                    <span>{application.applicant_phone}</span>
+                  </div>
                 )}
               </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[9px]">
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                 <span
-                  className={`rounded border px-1.5 py-0.5 font-bold ${
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                     application.signatory_authority === "UNAUTHORIZED"
-                      ? "border-rose-500/45 bg-rose-500/15 text-rose-300"
+                      ? "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
                       : application.signatory_authority === "JOINT_SIGNATORY"
-                      ? "border-amber-500/45 bg-amber-500/15 text-amber-300"
-                      : "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                      ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+                      : "border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]"
                   }`}
                 >
-                  Bolagsverket: {signatoryLabelSv(application.signatory_authority)}
+                  {signatoryLabelSv(application.signatory_authority)}
                 </span>
                 {application.applicant_bankid_receipt && (
                   <span
-                    className="text-slate-500"
+                    className="font-mono text-[10px] text-zinc-400"
                     title={application.applicant_bankid_receipt.receipt_sha256}
                   >
-                    SHA: {application.applicant_bankid_receipt.receipt_sha256.slice(0, 12)}…
+                    SHA {application.applicant_bankid_receipt.receipt_sha256.slice(0, 10)}…
                   </span>
                 )}
               </div>
             </div>
 
-            <div className="terminal-subpanel rounded p-2.5 text-xs">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
-                Begärd limit vs. Motorns förslag
+            <div className="rounded-xl border border-zinc-200 bg-[#F7F7F5] p-3.5">
+              <div className="text-[11px] font-medium text-zinc-500">
+                Begärd vs. Rekommenderad limit
               </div>
-              <div className="mt-1 flex items-baseline gap-2 font-mono tabular-nums">
-                <span className="text-sm font-bold text-slate-200">
+              <div className="mt-1.5 flex items-baseline gap-2 font-mono tabular-nums">
+                <span className="text-sm font-semibold text-zinc-700">
                   {formatSEK(application.requested_limit_sek)}
                 </span>
-                <span className="text-slate-500">vs.</span>
+                <span className="text-zinc-400">→</span>
                 <span
-                  className={`text-sm font-extrabold ${
+                  className={`text-base font-bold ${
                     (application.engine_recommended_limit_sek ?? 0) > 0
-                      ? "text-emerald-400"
-                      : "text-rose-400"
+                      ? "text-[#065F46]"
+                      : "text-[#991B1B]"
                   }`}
                 >
                   {application.engine_recommended_limit_sek !== null
@@ -227,164 +221,143 @@ export function OfficerDecisionPanel({
                 </span>
               </div>
               {application.purpose && (
-                <div className="mt-1 truncate text-[11px] text-slate-400" title={application.purpose}>
-                  Ändamål: {application.purpose}
-                </div>
+                <p className="mt-2 line-clamp-2 text-xs text-zinc-600" title={application.purpose}>
+                  {application.purpose}
+                </p>
               )}
               {application.credit_agreement && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-[#1E293B] pt-1 font-mono text-[9px] text-slate-300">
-                  <FileSignature className="h-3 w-3 text-emerald-400" />
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-zinc-200 pt-2 font-mono text-[10px] text-zinc-600">
+                  <FileSignature className="h-3.5 w-3.5 text-[#065F46]" />
                   <span>
-                    Avtal {application.credit_agreement.agreement_id} (
+                    {application.credit_agreement.agreement_id} (
                     {application.credit_agreement.primary_signature ? "1" : "0"}
                     {application.credit_agreement.required_signatures === 2
-                      ? `/${application.credit_agreement.co_signer_signature ? "2" : "2"} sign.`
+                      ? application.credit_agreement.co_signer_signature
+                        ? "/2 sign."
+                        : "/2 sign."
                       : "/1 sign."}
                     )
                   </span>
-                  <span
-                    className="text-slate-500"
-                    title={application.credit_agreement.agreement_sha256}
-                  >
-                    SHA: {application.credit_agreement.agreement_sha256.slice(0, 10)}…
-                  </span>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Fortnox Read-Only Institution Access Bar */}
-          <div className="rounded border border-[#1E293B] bg-[#0F151D] p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider">
-                  <ShieldCheck
-                    className={`h-3.5 w-3.5 ${
-                      application.fortnox.connected ? "text-emerald-400" : "text-slate-500"
-                    }`}
-                  />
-                  <span
-                    className={
-                      application.fortnox.connected ? "text-emerald-300" : "text-slate-400"
-                    }
-                  >
-                    {application.fortnox.connected
-                      ? `Fortnox OAuth2 Aktiv (${
-                          application.fortnox.connection_mode === "live_oauth2"
-                            ? "Live"
-                            : "Sandbox"
-                        })`
-                      : application.fortnox_connection_mode === "sie4_upload"
-                      ? "Manuell SIE4-uppladdning (ej Fortnox OAuth)"
-                      : "Väntar på kundens Fortnox-inloggning"}
-                  </span>
-                </div>
-                <div className="mt-1 font-mono text-[10px] text-slate-500">
-                  {application.fortnox.connected ? (
-                    <>
-                      Scope: {application.fortnox.scope} · Senast synkad:{" "}
-                      {application.fortnox.last_synced_at
-                        ? application.fortnox.last_synced_at.slice(0, 19).replace("T", " ") + " UTC"
-                        : "—"}
-                    </>
-                  ) : (
-                    <>
-                      Samtycke godkänt:{" "}
-                      {application.consent_timestamp.slice(0, 19).replace("T", " ")} UTC
-                    </>
-                  )}
-                </div>
+          {/* Fortnox Live OAuth2 Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#111111]">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    application.fortnox.connected ? "bg-emerald-500" : "bg-zinc-400"
+                  }`}
+                />
+                <span>
+                  {application.fortnox.connected
+                    ? `Fortnox OAuth2 ansluten (${
+                        application.fortnox.connection_mode === "live_oauth2" ? "Live" : "Sandbox"
+                      })`
+                    : application.fortnox_connection_mode === "sie4_upload"
+                    ? "Manuell SIE4-uppladdning"
+                    : "Väntar på Fortnox-inloggning"}
+                </span>
               </div>
-
-              {application.fortnox.connected && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    id="officer-resync-fortnox-btn"
-                    type="button"
-                    disabled={resyncing}
-                    onClick={() => void onResyncFortnox()}
-                    className="flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 font-mono text-[10px] font-bold text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${resyncing ? "animate-spin" : ""}`} />
-                    <span>{resyncing ? "Synkar SIE4..." : "Hämta färsk SIE4 + AR"}</span>
-                  </button>
-                  <button
-                    id="officer-revoke-fortnox-btn"
-                    type="button"
-                    title="Återkalla kundens Fortnox-token"
-                    onClick={() => void onRevokeFortnox()}
-                    className="rounded border border-[#1E293B] bg-[#131A22] p-1.5 text-slate-400 hover:border-rose-500/40 hover:text-rose-400"
-                  >
-                    <Unlink className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
+              <div className="mt-0.5 font-mono text-[11px] text-zinc-500">
+                {application.fortnox.connected
+                  ? `Senast synkad: ${
+                      application.fortnox.last_synced_at
+                        ? application.fortnox.last_synced_at.slice(0, 19).replace("T", " ") + " UTC"
+                        : "—"
+                    }`
+                  : `Samtycke: ${application.consent_timestamp.slice(0, 19).replace("T", " ")} UTC`}
+              </div>
             </div>
+
+            {application.fortnox.connected && (
+              <div className="flex items-center gap-2">
+                <button
+                  id="officer-resync-fortnox-btn"
+                  type="button"
+                  disabled={resyncing}
+                  onClick={() => void onResyncFortnox()}
+                  className="ramp-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${resyncing ? "animate-spin" : ""}`} />
+                  <span>{resyncing ? "Synkar..." : "Hämta färsk SIE4"}</span>
+                </button>
+                <button
+                  id="officer-revoke-fortnox-btn"
+                  type="button"
+                  title="Återkalla kundens Fortnox-token"
+                  onClick={() => void onRevokeFortnox()}
+                  className="ramp-btn-secondary flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:text-[#991B1B]"
+                >
+                  <Unlink className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Right: Credit Committee Sign-Off & Four-Eyes Dual-Control (> 250 000 SEK) */}
-        <div className="flex flex-col justify-between space-y-3 xl:col-span-6">
+        {/* Right: Credit Committee Sign-Off & Four-Eyes Governance */}
+        <div className="flex flex-col justify-between space-y-4 xl:col-span-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Gavel className="h-4 w-4 text-sky-400" />
-              <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
-                Kreditkommitté // Four-Eyes Governance (&gt;250k SEK)
-              </h2>
+            <div>
+              <h3 className="text-sm font-semibold tracking-[-0.015em] text-[#111111]">
+                Kreditkommitté &amp; Beslut
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Four-Eyes dual control krävs automatiskt över 250 000 SEK
+              </p>
             </div>
 
             {application.officer_decision && (
               <span
                 id="officer-recorded-status"
-                className={`rounded border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
                   application.status === "AWAITING_SECOND_APPROVAL"
-                    ? "border-violet-500/45 bg-violet-500/15 text-violet-300"
+                    ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
                     : application.officer_decision === "APPROVED_FINAL"
-                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                    ? "border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]"
                     : application.officer_decision === "COUNTER_OFFER"
-                    ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                    : "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                    ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+                    : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
                 }`}
               >
                 {application.status === "AWAITING_SECOND_APPROVAL"
-                  ? `1/2 TILLSTYRKAN (${formatSEK(application.officer_approved_limit_sek ?? 0)})`
-                  : `BESLUTAT: ${application.officer_decision.replace("_", " ")} (${formatSEK(
+                  ? `Four-Eyes 1/2 (${formatSEK(application.officer_approved_limit_sek ?? 0)})`
+                  : `${application.officer_decision.replace("_", " ")} · ${formatSEK(
                       application.officer_approved_limit_sek ?? 0
-                    )})`}
+                    )}`}
               </span>
             )}
           </div>
 
-          {/* Dedicated Four-Eyes Second Approver Sign-Off Box when AWAITING_SECOND_APPROVAL */}
           {awaitingSecondApproval ? (
             <div
               id="four-eyes-approver-box"
-              className="space-y-3 rounded border border-violet-500/45 bg-violet-950/20 p-3.5"
+              className="space-y-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-violet-300">
-                    <Users className="h-3.5 w-3.5" />
-                    <span>Steg 2/2: Four-Eyes Kreditkommitté-godkännande krävs (&gt; 250 000 SEK)</span>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-300">
-                    Analytiker{" "}
-                    <strong className="text-slate-100">{application.four_eyes.analyst_name}</strong>{" "}
-                    har rekommenderat{" "}
-                    <strong className="font-mono text-emerald-300">
-                      {formatSEK(application.four_eyes.analyst_recommended_limit_sek)}
-                    </strong>{" "}
-                    ({application.four_eyes.analyst_decision}). En andra, separat beslutsfattare
-                    måste godkänna innan kreditavtalet skickas för BankID-signering.
-                  </p>
-                </div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#92400E]">
+                <Users className="h-4 w-4" />
+                <span>Steg 2/2: Four-Eyes andragodkännande krävs (&gt; 250 000 SEK)</span>
               </div>
+              <p className="text-xs leading-relaxed text-zinc-700">
+                Analytiker{" "}
+                <strong className="text-[#111111]">{application.four_eyes.analyst_name}</strong>{" "}
+                tillstyrkte{" "}
+                <strong className="font-mono text-[#111111]">
+                  {formatSEK(application.four_eyes.analyst_recommended_limit_sek)}
+                </strong>
+                . En separat kreditkommittémedlem måste godkänna innan kreditavtalet släpps till
+                BankID-signering.
+              </p>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="four-eyes-approver-name"
-                    className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-violet-300"
+                    className="mb-1 block text-[11px] font-medium text-zinc-700"
                   >
                     Beslutsfattare #2 (Kreditkommitté)
                   </label>
@@ -393,13 +366,13 @@ export function OfficerDecisionPanel({
                     type="text"
                     value={secondApproverName}
                     onChange={(e) => setSecondApproverName(e.target.value)}
-                    className="w-full rounded border border-violet-500/40 bg-[#0F151D] px-3 py-1.5 text-xs text-slate-100 focus:border-violet-400 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-[#111111] focus:border-[#111111] focus:outline-none"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="four-eyes-approver-notes"
-                    className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-violet-300"
+                    className="mb-1 block text-[11px] font-medium text-zinc-700"
                   >
                     Kommitténotering (valfritt)
                   </label>
@@ -409,22 +382,22 @@ export function OfficerDecisionPanel({
                     value={secondApproverNotes}
                     onChange={(e) => setSecondApproverNotes(e.target.value)}
                     placeholder="Slutgodkänd enligt Four-Eyes-policy"
-                    className="w-full rounded border border-violet-500/40 bg-[#0F151D] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-violet-400 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-[#111111] placeholder:text-zinc-400 focus:border-[#111111] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   id="four-eyes-approve-btn"
                   type="button"
                   disabled={submittingDecision}
                   onClick={() => void handleSecondApproverAction()}
-                  className="flex items-center gap-1.5 rounded border border-emerald-500/45 bg-emerald-600/90 px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-500 disabled:opacity-40"
+                  className="ramp-btn-primary inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs disabled:opacity-40"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>
-                    Slutgodkänn &amp; skicka till BankID (
+                    Slutgodkänn &amp; skicka avtal (
                     {formatSEK(application.four_eyes.analyst_recommended_limit_sek)})
                   </span>
                 </button>
@@ -433,20 +406,20 @@ export function OfficerDecisionPanel({
                   type="button"
                   disabled={submittingDecision}
                   onClick={() => void handleSecondApproverAction("DECLINED_FINAL")}
-                  className="flex items-center gap-1.5 rounded border border-rose-500/45 bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-300 transition-colors hover:bg-rose-500/25 disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2 text-xs font-semibold text-[#991B1B] hover:bg-rose-100 disabled:opacity-40"
                 >
                   <AlertOctagon className="h-3.5 w-3.5" />
-                  <span>Avslå i kommitté</span>
+                  <span>Avslå</span>
                 </button>
               </div>
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="officer-limit-input"
-                    className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-slate-400"
+                    className="mb-1 block text-[11px] font-medium text-zinc-600"
                   >
                     Beviljad månadslimit (SEK)
                   </label>
@@ -458,14 +431,14 @@ export function OfficerDecisionPanel({
                     step={5_000}
                     value={approvedLimit}
                     onChange={(e) => setApprovedLimit(Number(e.target.value))}
-                    className="w-full rounded border border-[#1E293B] bg-[#0F151D] px-3 py-1.5 font-mono text-xs font-bold text-slate-100 tabular-nums focus:border-sky-500 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-xs font-semibold text-[#111111] tabular-nums focus:border-[#111111] focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="officer-name-input"
-                    className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-slate-400"
+                    className="mb-1 block text-[11px] font-medium text-zinc-600"
                   >
                     {triggersFourEyes
                       ? "Steg 1/2: Kreditanalytiker (Four-Eyes)"
@@ -476,17 +449,17 @@ export function OfficerDecisionPanel({
                     type="text"
                     value={officerName}
                     onChange={(e) => setOfficerName(e.target.value)}
-                    className="w-full rounded border border-[#1E293B] bg-[#0F151D] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-[#111111] focus:border-[#111111] focus:outline-none"
                   />
                 </div>
               </div>
 
               {triggersFourEyes && (
-                <div className="flex items-center gap-2 rounded border border-violet-500/35 bg-violet-500/10 px-2.5 py-1.5 font-mono text-[10px] text-violet-200">
-                  <Users className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+                <div className="flex items-center gap-2 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] text-[#92400E]">
+                  <Users className="h-3.5 w-3.5 shrink-0" />
                   <span>
-                    Limit &gt; 250 000 SEK: Four-Eyes-principen aktiveras (Analytiker → separat
-                    Kreditkommitté-godkännare krävs innan BankID-avtal släpps).
+                    Limit &gt; 250 000 SEK kräver Four-Eyes: först analytikertillstyrkan, därefter
+                    godkännande av separat beslutsfattare.
                   </span>
                 </div>
               )}
@@ -494,33 +467,33 @@ export function OfficerDecisionPanel({
               <div>
                 <label
                   htmlFor="officer-notes-input"
-                  className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-slate-400"
+                  className="mb-1 block text-[11px] font-medium text-zinc-600"
                 >
-                  Villkor / Motivering (visas även i kundens avtal &amp; statusbesked)
+                  Villkor / Motivering (visas i kundens avtal &amp; status)
                 </label>
                 <input
                   id="officer-notes-input"
                   type="text"
                   value={officerNotes}
                   onChange={(e) => setOfficerNotes(e.target.value)}
-                  placeholder="t.ex. Beviljas med löpande Fortnox-kovenantkontroll och BankID-signering."
-                  className="w-full rounded border border-[#1E293B] bg-[#0F151D] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                  placeholder="t.ex. Löpande Fortnox-kovenantkontroll och BankID-signering."
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs text-[#111111] placeholder:text-zinc-400 focus:border-[#111111] focus:outline-none"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   id="officer-approve-btn"
                   type="button"
                   disabled={submittingDecision || approvedLimit <= 0}
                   onClick={() => void handleAction("APPROVED_FINAL")}
-                  className="flex items-center gap-1.5 rounded border border-emerald-500/45 bg-emerald-600/90 px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-500 disabled:opacity-40"
+                  className="ramp-btn-primary inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs disabled:opacity-40"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>
                     {triggersFourEyes
-                      ? `Tillstyrk (1/2) ${formatSEK(approvedLimit)}`
-                      : `Bevilja ${formatSEK(approvedLimit)}`}
+                      ? `Tillstyrk 1/2 (${formatSEK(approvedLimit)})`
+                      : `Godkänn kredit (${formatSEK(approvedLimit)})`}
                   </span>
                 </button>
 
@@ -529,10 +502,10 @@ export function OfficerDecisionPanel({
                   type="button"
                   disabled={submittingDecision || approvedLimit <= 0}
                   onClick={() => void handleAction("COUNTER_OFFER")}
-                  className="flex items-center gap-1.5 rounded border border-amber-500/45 bg-amber-500/15 px-3.5 py-1.5 text-xs font-bold text-amber-300 transition-colors hover:bg-amber-500/25 disabled:opacity-40"
+                  className="ramp-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs disabled:opacity-40"
                 >
                   <Scale className="h-3.5 w-3.5" />
-                  <span>{triggersFourEyes ? "Föreslå motbud (1/2)" : "Skicka motbud"}</span>
+                  <span>{triggersFourEyes ? "Föreslå motbud 1/2" : "Skicka motbud"}</span>
                 </button>
 
                 <button
@@ -540,10 +513,10 @@ export function OfficerDecisionPanel({
                   type="button"
                   disabled={submittingDecision}
                   onClick={() => void handleAction("DECLINED_FINAL")}
-                  className="flex items-center gap-1.5 rounded border border-rose-500/45 bg-rose-500/15 px-3.5 py-1.5 text-xs font-bold text-rose-300 transition-colors hover:bg-rose-500/25 disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2 text-xs font-semibold text-[#991B1B] transition-colors hover:bg-rose-100 disabled:opacity-40"
                 >
                   <AlertOctagon className="h-3.5 w-3.5" />
-                  <span>Avslå ansökan</span>
+                  <span>Avslå</span>
                 </button>
               </div>
             </>

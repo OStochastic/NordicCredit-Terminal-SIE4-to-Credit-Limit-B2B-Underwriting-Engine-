@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "NordicCredit Terminal // Swedish SIE4 B2B Credit Underwriting Engine",
+  title: "NordicCredit — Institutional B2B Underwriting & Corporate Credit",
   description:
-    "Institutional B2B corporate card underwriting terminal for Swedish Aktiebolag. Deterministic SIE4 parser, BAS 2024/2026 reconstruction, Altman Z''-score, ABL 25:13 KBR checks, and Fortnox OAuth2 live sync.",
+    "Deterministic Swedish SIE4-to-Credit-Limit underwriting engine for Aktiebolag. Real-time Fortnox OAuth2, Open Banking PSD2 1930 reconciliation, Two-Stage BankID, BAS 2024/2026 reconstruction, and ABL 25:13 / 21:1 checks.",
 };
 
 export default function RootLayout({
@@ -26,8 +26,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`dark ${inter.variable} ${jetbrainsMono.variable}`}>
-      <body className="font-sans bg-[#0B0F14] text-slate-200 selection:bg-sky-500/30 selection:text-sky-100">
+    <html lang="sv" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+      <body className="font-sans bg-white text-[#111111] selection:bg-[#E4F629]/50 selection:text-[#111111]">
         {children}
       </body>
     </html>

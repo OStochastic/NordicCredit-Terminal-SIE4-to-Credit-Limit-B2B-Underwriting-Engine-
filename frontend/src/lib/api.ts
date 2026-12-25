@@ -478,8 +478,30 @@ export interface ApplicantPublicStatus {
   latest_audit_id: string | null;
 }
 
-// Default to relative /api in production (and via dev rewrite locally); never hardcode localhost:8000.
+// Default to relative /api in production (and via Next.js dev rewrite to 127.0.0.1:8000 locally).
 const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "";
+
+async function apiFetch(path: string, init?: RequestInit, timeoutMs = 12_000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(`${API_BASE}${path}`, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error(
+        "Kreditmotorn svarade inte inom 12 sekunder. Kontrollera att FastAPI-servern körs på port 8000."
+      );
+    }
+    throw new Error(
+      "Kunde inte nå kreditmotorn (/api). Kontrollera att FastAPI-backend körs på port 8000."
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -508,8 +530,8 @@ export async function uploadSIE4(
 ): Promise<UnderwritingDecision> {
   const formData = new FormData();
   formData.append("file", file);
-  const res = await fetch(
-    `${API_BASE}/api/underwrite/upload?product_type=${encodeURIComponent(productType)}`,
+  const res = await apiFetch(
+    `/api/underwrite/upload?product_type=${encodeURIComponent(productType)}`,
     {
       method: "POST",
       body: formData,
@@ -522,8 +544,8 @@ export async function loadDemoFixture(
   demoId: SandboxProfileId,
   productType: ProductType = "CORPORATE_CARD"
 ): Promise<UnderwritingDecision> {
-  const res = await fetch(
-    `${API_BASE}/api/underwrite/demo/${demoId}?product_type=${encodeURIComponent(productType)}`,
+  const res = await apiFetch(
+    `/api/underwrite/demo/${demoId}?product_type=${encodeURIComponent(productType)}`,
     {
       method: "POST",
     }
@@ -538,7 +560,7 @@ export async function simulateStress(params: {
   policy_cap_pct: number;
   product_type?: ProductType;
 }): Promise<UnderwritingDecision> {
-  const res = await fetch(`${API_BASE}/api/underwrite/simulate`, {
+  const res = await apiFetch(`/api/underwrite/simulate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
@@ -547,29 +569,29 @@ export async function simulateStress(params: {
 }
 
 export async function fetchAudits(limit = 20): Promise<AuditLogItem[]> {
-  const res = await fetch(`${API_BASE}/api/underwrite/audits?limit=${limit}`);
+  const res = await apiFetch(`/api/underwrite/audits?limit=${limit}`);
   return handleResponse<AuditLogItem[]>(res);
 }
 
 export async function fetchAuditById(auditId: string): Promise<UnderwritingDecision> {
-  const res = await fetch(`${API_BASE}/api/underwrite/audits/${auditId}`);
+  const res = await apiFetch(`/api/underwrite/audits/${auditId}`);
   return handleResponse<UnderwritingDecision>(res);
 }
 
 export async function getFortnoxStatus(): Promise<FortnoxStatus> {
-  const res = await fetch(`${API_BASE}/api/fortnox/status`);
+  const res = await apiFetch(`/api/fortnox/status`);
   return handleResponse<FortnoxStatus>(res);
 }
 
 export async function getFortnoxAuthUrl(): Promise<FortnoxAuthUrlResponse> {
-  const res = await fetch(`${API_BASE}/api/fortnox/auth-url`);
+  const res = await apiFetch(`/api/fortnox/auth-url`);
   return handleResponse<FortnoxAuthUrlResponse>(res);
 }
 
 export async function connectFortnoxSandbox(
   sandboxProfile: SandboxProfileId = "healthy_saas"
 ): Promise<FortnoxStatus> {
-  const res = await fetch(`${API_BASE}/api/fortnox/connect-sandbox`, {
+  const res = await apiFetch(`/api/fortnox/connect-sandbox`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sandbox_profile: sandboxProfile }),
@@ -578,7 +600,7 @@ export async function connectFortnoxSandbox(
 }
 
 export async function disconnectFortnox(): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/fortnox/disconnect`, {
+  const res = await apiFetch(`/api/fortnox/disconnect`, {
     method: "POST",
   });
   await handleResponse<unknown>(res);
@@ -587,7 +609,7 @@ export async function disconnectFortnox(): Promise<void> {
 export async function syncFortnoxSIE4(
   sandboxProfile: SandboxProfileId = "healthy_saas"
 ): Promise<UnderwritingDecision> {
-  const res = await fetch(`${API_BASE}/api/fortnox/sync`, {
+  const res = await apiFetch(`/api/fortnox/sync`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sandbox_profile: sandboxProfile }),
@@ -648,7 +670,7 @@ export async function createCreditApplication(payload: {
   purpose?: string;
   consent_accepted: boolean;
 }): Promise<CreditApplicationDetail> {
-  const res = await fetch(`${API_BASE}/api/applications`, {
+  const res = await apiFetch(`/api/applications`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -667,8 +689,8 @@ export async function verifyUpfrontBankID(
     authority_override?: SignatoryAuthority;
   }
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/bankid/verify-upfront`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/bankid/verify-upfront`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -689,8 +711,8 @@ export async function submitApplicationKYC(
     credit_purpose?: string;
   }
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/kyc`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/kyc`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -708,8 +730,8 @@ export async function connectApplicationPSD2(
     verified_balance_override_sek?: number;
   }
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/psd2/connect`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/psd2/connect`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -723,22 +745,22 @@ export async function listCreditApplications(
   status?: ApplicationStatus
 ): Promise<CreditApplicationSummary[]> {
   const qs = status ? `?status=${encodeURIComponent(status)}` : "";
-  const res = await fetch(`${API_BASE}/api/applications${qs}`);
+  const res = await apiFetch(`/api/applications${qs}`);
   return handleResponse<CreditApplicationSummary[]>(res);
 }
 
 export async function getCreditApplicationDetail(
   applicationId: string
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(`${API_BASE}/api/applications/${encodeURIComponent(applicationId)}`);
+  const res = await apiFetch(`/api/applications/${encodeURIComponent(applicationId)}`);
   return handleResponse<CreditApplicationDetail>(res);
 }
 
 export async function getApplicantPublicStatus(
   applicationId: string
 ): Promise<ApplicantPublicStatus> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/public-status`
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/public-status`
   );
   return handleResponse<ApplicantPublicStatus>(res);
 }
@@ -746,8 +768,8 @@ export async function getApplicantPublicStatus(
 export async function getApplicationFortnoxAuthUrl(
   applicationId: string
 ): Promise<FortnoxAuthUrlResponse & { application_id?: string }> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/fortnox/auth-url`
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/fortnox/auth-url`
   );
   return handleResponse<FortnoxAuthUrlResponse & { application_id?: string }>(res);
 }
@@ -756,8 +778,8 @@ export async function authorizeApplicationFortnoxSandbox(
   applicationId: string,
   sandboxProfile: SandboxProfileId
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/fortnox/sandbox-authorize`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/fortnox/sandbox-authorize`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -773,8 +795,8 @@ export async function uploadApplicationSIE4(
 ): Promise<CreditApplicationDetail> {
   const formData = new FormData();
   formData.append("file", file);
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/upload-sie4`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/upload-sie4`,
     {
       method: "POST",
       body: formData,
@@ -786,8 +808,8 @@ export async function uploadApplicationSIE4(
 export async function resyncApplicationFortnox(
   applicationId: string
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/resync`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/resync`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -806,8 +828,8 @@ export async function recordOfficerDecision(
     officer_notes: string;
   }
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/decision`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/decision`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -826,8 +848,8 @@ export async function approveFourEyesDecision(
     approver_notes?: string;
   }
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/approve-four-eyes`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/approve-four-eyes`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -840,8 +862,8 @@ export async function approveFourEyesDecision(
 export async function acceptCounterOffer(
   applicationId: string
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/counter-offer/accept`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/counter-offer/accept`,
     {
       method: "POST",
     }
@@ -857,8 +879,8 @@ export async function signContractWithBankID(
     auth_method?: "QR_CODE" | "SAME_DEVICE";
   }
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/bankid/sign-contract`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/bankid/sign-contract`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -871,8 +893,8 @@ export async function signContractWithBankID(
 export async function revokeApplicationFortnox(
   applicationId: string
 ): Promise<CreditApplicationDetail> {
-  const res = await fetch(
-    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/fortnox/revoke`,
+  const res = await apiFetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/fortnox/revoke`,
     {
       method: "POST",
     }

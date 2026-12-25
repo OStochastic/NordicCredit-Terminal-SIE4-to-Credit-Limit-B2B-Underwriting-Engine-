@@ -3,14 +3,21 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  --ramp-bg: #ffffff;
+  --ramp-surface: #f7f7f5;
+  --ramp-ink: #111111;
+  --ramp-hairline: #e5e7eb;
+  --ramp-lime: #e4f629;
+  --ramp-lime-hover: #d6ea1e;
 }
 
 html,
 body {
-  background-color: #0b0f14;
-  color: #e2e8f0;
+  background-color: #ffffff;
+  color: #111111;
   min-height: 100vh;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -19,65 +26,123 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.terminal-panel {
-  background-color: #131a22;
-  border: 1px solid #1e293b;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+/* Ramp-inspired crisp surfaces & dot-grid hero texture */
+.ramp-dot-grid {
+  background-color: #ffffff;
+  background-image: radial-gradient(#e5e7eb 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
-.terminal-subpanel {
-  background-color: #0f151d;
-  border: 1px solid #1e293b;
+.ramp-card {
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
 }
 
-/* Custom precision range sliders for StressTestPanel */
+.ramp-surface {
+  background-color: #f7f7f5;
+  border: 1px solid #e5e7eb;
+}
+
+.ramp-btn-primary {
+  background-color: #e4f629;
+  color: #111111;
+  border: 1px solid #d4e61c;
+  font-weight: 600;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+
+.ramp-btn-primary:hover:not(:disabled) {
+  background-color: #d6ea1e;
+}
+
+.ramp-btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.ramp-btn-secondary {
+  background-color: #ffffff;
+  color: #111111;
+  border: 1px solid #d4d4d8;
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.ramp-btn-secondary:hover:not(:disabled) {
+  background-color: #f4f4f5;
+  border-color: #a1a1aa;
+}
+
+/* Matte-black metallic corporate card texture for /apply hero */
+.ramp-card-matte {
+  background:
+    radial-gradient(120% 90% at 15% 10%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 52%),
+    radial-gradient(90% 80% at 90% 90%, rgba(228, 246, 41, 0.08) 0%, rgba(228, 246, 41, 0) 55%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(145deg, #1b1b1d 0%, #111112 52%, #09090a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 20px 40px -24px rgba(17, 17, 17, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Precision light-mode sliders for StressTestPanel & /apply limit slider */
+input[type="range"].ramp-slider,
 input[type="range"].terminal-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 5px;
-  border-radius: 2px;
-  background: #1e293b;
+  border-radius: 9999px;
+  background: #e5e7eb;
   outline: none;
 }
 
+input[type="range"].ramp-slider::-webkit-slider-thumb,
 input[type="range"].terminal-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
-  background: #38bdf8;
-  border: 1px solid #0b0f14;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #111111;
+  border: 2px solid #e4f629;
   cursor: pointer;
   transition: transform 120ms ease, background-color 120ms ease;
 }
 
+input[type="range"].ramp-slider::-webkit-slider-thumb:hover,
 input[type="range"].terminal-slider::-webkit-slider-thumb:hover {
   transform: scale(1.1);
-  background: #7dd3fc;
+  background: #27272a;
 }
 
+input[type="range"].ramp-slider::-moz-range-thumb,
 input[type="range"].terminal-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
-  background: #38bdf8;
-  border: 1px solid #0b0f14;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #111111;
+  border: 2px solid #e4f629;
   cursor: pointer;
 }
 
-/* Subtle terminal scrollbars */
+/* Crisp light scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #0b0f14;
+  background: #f7f7f5;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 3px;
+  background: #d4d4d8;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #a1a1aa;
 }
