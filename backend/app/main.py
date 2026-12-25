@@ -17,9 +17,14 @@ from app.integrations.fortnox_client import FortnoxClient
 from app.integrations.fortnox_oauth import FortnoxOAuthService
 
 
-def create_app(db_path: str | None = None) -> FastAPI:
+def create_app(db_path: str | None = None, token_encryption_key: str | None = None) -> FastAPI:
     effective_db = db_path or settings.effective_database_path
-    store = SQLiteStore(effective_db)
+    effective_key = (
+        token_encryption_key
+        if token_encryption_key is not None
+        else settings.token_encryption_key
+    )
+    store = SQLiteStore(effective_db, token_encryption_key=effective_key)
     oauth = FortnoxOAuthService(settings=settings, store=store)
     fortnox_client = FortnoxClient(settings=settings, oauth=oauth)
 
@@ -31,7 +36,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
     app = FastAPI(
         title="NordicCredit Terminal API",
         description="Deterministic Swedish SIE4-to-Credit-Limit B2B Underwriting Engine & Credit Institution Portal",
-        version="2.0.0",
+        version="2.5.0",
         lifespan=lifespan,
     )
 
@@ -68,6 +73,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
         return {
             "status": "ok",
             "engine": "nordic-credit-terminal",
+            "policy_version": "2026.2",
             "fortnox_mode": settings.fortnox_mode,
         }
 

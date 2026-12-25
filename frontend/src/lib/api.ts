@@ -1,7 +1,38 @@
 /**
- * Typed API client for the NordicCredit Terminal FastAPI backend.
- * Uses relative /api paths proxied via next.config.ts rewrites to FastAPI (port 8000).
+ * Typed API client for the NordicCredit Institut FastAPI backend (Policy 2026.2).
+ * Uses relative /api paths in production (and via Next.js dev rewrite locally); never hardcodes localhost:8000.
  */
+
+export type ProductType = "CORPORATE_CARD" | "CREDIT_LINE" | "INVOICE_CREDIT";
+export type OfficerDecisionType = "APPROVED_FINAL" | "COUNTER_OFFER" | "DECLINED_FINAL";
+export type SignatoryAuthority = "SOLE_SIGNATORY" | "JOINT_SIGNATORY" | "UNAUTHORIZED";
+export type SandboxProfileId =
+  | "healthy_saas"
+  | "liquidity_strain"
+  | "tax_kbr_distress"
+  | "fraud_cash_mismatch";
+
+export type DataSourceType =
+  | "FILE_UPLOAD"
+  | "MANUAL_SIE4_UPLOAD"
+  | "FORTNOX_OAUTH"
+  | "FORTNOX_LIVE"
+  | "FORTNOX_SANDBOX"
+  | "DEMO_FIXTURE"
+  | "SIMULATION";
+
+export type ApplicationStatus =
+  | "DRAFT_KYC"
+  | "AWAITING_DATA"
+  | "UNDER_REVIEW"
+  | "AWAITING_SECOND_APPROVAL"
+  | "APPROVED_AWAITING_SIGNATURE"
+  | "COUNTER_OFFER_PENDING"
+  | "AWAITING_CO_SIGNER"
+  | "ACTIVE_SIGNED"
+  | "DECLINED_FINAL";
+
+export const FOUR_EYES_THRESHOLD_SEK = 250_000;
 
 export interface ParsingAnomaly {
   code: string;
@@ -104,6 +135,10 @@ export interface FinancialStatements {
   vat_2650_liability: number;
   payroll_tax_2710_liability: number;
   social_fees_2730_liability: number;
+  cash_1930_balance: number;
+  shareholder_loan_balance: number;
+  shareholder_loan_accounts: number[];
+  latest_voucher_date: string | null;
   st_debt_3m_growth_pct: number | null;
   revenue_3m_growth_pct: number | null;
   ap_2440_3m_growth_pct: number | null;
@@ -120,6 +155,7 @@ export interface AltmanZBreakdown {
 
 export interface CreditRatios {
   quick_ratio_pct: number | null;
+  overdue_60d_ar_deducted_sek: number;
   solidity_pct: number;
   debt_to_equity: number | null;
   interest_coverage_ratio: number | null;
@@ -167,15 +203,66 @@ export interface StressParameters {
   policy_max_limit_sek: number;
 }
 
+export interface PSD2BankSnapshot {
+  provider: string;
+  bank_name: string;
+  iban_masked: string;
+  verified_balance_sek: number;
+  net_inflow_90d_sek: number;
+  fetched_at: string;
+}
+
+export interface BureauVerificationSnapshot {
+  org_nr: string;
+  company_name: string;
+  f_skatt_active: boolean;
+  vat_registered: boolean;
+  kronofogden_debt_sek: number;
+  payment_remarks_count: number;
+  board_recent_bankruptcies: number;
+  company_age_months: number;
+  signatory_rule: SignatoryAuthority;
+  authorized_signatories: string[];
+  checked_at: string;
+}
+
+export interface FortnoxARSnapshot {
+  total_open_ar_sek: number;
+  overdue_60d_ar_sek: number;
+  top_customer_name: string;
+  top_customer_share_pct: number;
+  invoice_count: number;
+  fetched_at: string;
+}
+
+export interface VerificationBundle {
+  signatory_authority: SignatoryAuthority | null;
+  psd2: PSD2BankSnapshot | null;
+  bureau: BureauVerificationSnapshot | null;
+  fortnox_ar: FortnoxARSnapshot | null;
+}
+
+export interface CashReconciliationResult {
+  bas_1930_sek: number;
+  psd2_balance_sek: number | null;
+  diff_sek: number | null;
+  shortfall_sek: number;
+  shortfall_pct: number | null;
+  tampering_suspected: boolean;
+  status: "MATCHED" | "DISCREPANCY_WARNING" | "TAMPERING_SUSPECTED" | "UNVERIFIED";
+}
+
 export interface UnderwritingDecision {
   audit_id: string;
   created_at: string;
-  data_source:
-    | "FILE_UPLOAD"
-    | "FORTNOX_LIVE"
-    | "FORTNOX_SANDBOX"
-    | "DEMO_FIXTURE"
-    | "SIMULATION";
+  policy_version: string;
+  sie4_sha256: string;
+  verification_snapshot_hash: string;
+  product_type: ProductType;
+  product_formula_en: string;
+  product_formula_sv: string;
+  data_source: DataSourceType;
+  psd2_verified: boolean;
   source_filename: string | null;
   verdict: "APPROVED" | "MANUAL_REVIEW" | "DECLINED";
   risk_grade: "AAA" | "AA" | "A" | "B" | "C" | "D";
@@ -189,7 +276,11 @@ export interface UnderwritingDecision {
   total_vouchers: number;
   unbalanced_vouchers: number;
   max_voucher_diff: number;
+  ledger_latest_voucher_date: string | null;
+  ledger_age_days: number | null;
   parsing_anomalies: ParsingAnomaly[];
+  cash_reconciliation: CashReconciliationResult;
+  verification_bundle: VerificationBundle | null;
   statements: FinancialStatements;
   ratios: CreditRatios;
   rules: RuleEvaluation[];
@@ -209,6 +300,9 @@ export interface AuditLogItem {
   verdict: "APPROVED" | "MANUAL_REVIEW" | "DECLINED";
   risk_grade: string;
   recommended_limit_sek: number;
+  policy_version?: string;
+  sie4_sha256?: string;
+  verification_snapshot_hash?: string;
 }
 
 export interface FortnoxStatus {
@@ -232,170 +326,57 @@ export interface FortnoxAuthUrlResponse {
   redirect_uri: string;
 }
 
-// Default to relative /api in production (and via dev rewrite locally); never hardcode localhost:8000.
-const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "";
-
-async function handleResponse<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const rawText = await res.text();
-      if (rawText) {
-        try {
-          const parsed = JSON.parse(rawText);
-          detail = parsed.detail || detail;
-        } catch {
-          detail = rawText.slice(0, 300);
-        }
-      }
-    } catch {
-      // Keep default HTTP status fallback
-    }
-    throw new Error(detail);
-  }
-  return res.json() as Promise<T>;
+export interface BankIDReceipt {
+  receipt_id: string;
+  stage: "UPFRONT_IDENTITY" | "CONTRACT_PRIMARY_SIGNER" | "CONTRACT_CO_SIGNER";
+  signer_name: string;
+  personal_number_masked: string;
+  auth_method: "QR_CODE" | "SAME_DEVICE";
+  signed_at: string;
+  receipt_sha256: string;
 }
 
-export async function uploadSIE4(file: File): Promise<UnderwritingDecision> {
-  const formData = new FormData();
-  formData.append("file", file);
-  const res = await fetch(`${API_BASE}/api/underwrite/upload`, {
-    method: "POST",
-    body: formData,
-  });
-  return handleResponse<UnderwritingDecision>(res);
+export interface KYCPayload {
+  beneficial_owner_name: string;
+  beneficial_owner_ownership_pct: number;
+  pep_exposed: boolean;
+  pep_details: string;
+  sanctions_screen_status: "CLEAR" | "REVIEW" | "MATCH";
+  source_of_funds: string;
+  credit_purpose: string;
+  submitted_at: string;
 }
 
-export async function loadDemoFixture(
-  demoId: "healthy_saas" | "liquidity_strain" | "tax_kbr_distress"
-): Promise<UnderwritingDecision> {
-  const res = await fetch(`${API_BASE}/api/underwrite/demo/${demoId}`, {
-    method: "POST",
-  });
-  return handleResponse<UnderwritingDecision>(res);
+export interface CreditAgreementSummary {
+  agreement_id: string;
+  generated_at: string;
+  company_name: string;
+  org_nr: string;
+  product_type: ProductType;
+  approved_limit_sek: number;
+  signatory_rule: SignatoryAuthority;
+  required_signatures: number;
+  conditions_sv: string;
+  conditions_en: string;
+  agreement_sha256: string;
+  primary_signature: BankIDReceipt | null;
+  co_signer_signature: BankIDReceipt | null;
 }
 
-export async function simulateStress(params: {
-  audit_id: string;
-  revenue_shock_pct: number;
-  st_debt_shock_pct: number;
-  policy_cap_pct: number;
-}): Promise<UnderwritingDecision> {
-  const res = await fetch(`${API_BASE}/api/underwrite/simulate`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
-  });
-  return handleResponse<UnderwritingDecision>(res);
+export interface FourEyesReview {
+  requires_dual_control: boolean;
+  threshold_sek: number;
+  analyst_name: string | null;
+  analyst_decision: OfficerDecisionType | null;
+  analyst_recommended_limit_sek: number | null;
+  analyst_notes: string | null;
+  analyst_signed_at: string | null;
+  approver_name: string | null;
+  approver_decision: OfficerDecisionType | null;
+  approver_approved_limit_sek: number | null;
+  approver_notes: string | null;
+  approver_signed_at: string | null;
 }
-
-export async function fetchAudits(limit = 20): Promise<AuditLogItem[]> {
-  const res = await fetch(`${API_BASE}/api/underwrite/audits?limit=${limit}`);
-  return handleResponse<AuditLogItem[]>(res);
-}
-
-export async function fetchAuditById(auditId: string): Promise<UnderwritingDecision> {
-  const res = await fetch(`${API_BASE}/api/underwrite/audits/${auditId}`);
-  return handleResponse<UnderwritingDecision>(res);
-}
-
-export async function getFortnoxStatus(): Promise<FortnoxStatus> {
-  const res = await fetch(`${API_BASE}/api/fortnox/status`);
-  return handleResponse<FortnoxStatus>(res);
-}
-
-export async function getFortnoxAuthUrl(): Promise<FortnoxAuthUrlResponse> {
-  const res = await fetch(`${API_BASE}/api/fortnox/auth-url`);
-  return handleResponse<FortnoxAuthUrlResponse>(res);
-}
-
-export async function connectFortnoxSandbox(
-  sandboxProfile: "healthy_saas" | "liquidity_strain" | "tax_kbr_distress" = "healthy_saas"
-): Promise<FortnoxStatus> {
-  const res = await fetch(`${API_BASE}/api/fortnox/connect-sandbox`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sandbox_profile: sandboxProfile }),
-  });
-  return handleResponse<FortnoxStatus>(res);
-}
-
-export async function disconnectFortnox(): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/fortnox/disconnect`, {
-    method: "POST",
-  });
-  await handleResponse<unknown>(res);
-}
-
-export async function syncFortnoxSIE4(
-  sandboxProfile: "healthy_saas" | "liquidity_strain" | "tax_kbr_distress" = "healthy_saas"
-): Promise<UnderwritingDecision> {
-  const res = await fetch(`${API_BASE}/api/fortnox/sync`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sandbox_profile: sandboxProfile }),
-  });
-  return handleResponse<UnderwritingDecision>(res);
-}
-
-export function getReportUrl(
-  auditId: string,
-  format: "json" | "html" | "pdf",
-  stress?: { revenue_shock_pct: number; st_debt_shock_pct: number; policy_cap_pct: number },
-  download = false
-): string {
-  const query = new URLSearchParams();
-  if (download && format === "html") {
-    query.set("download", "1");
-  }
-  if (stress) {
-    if (Math.abs(stress.revenue_shock_pct) > 0.001) {
-      query.set("revenue_shock_pct", String(stress.revenue_shock_pct));
-    }
-    if (Math.abs(stress.st_debt_shock_pct) > 0.001) {
-      query.set("st_debt_shock_pct", String(stress.st_debt_shock_pct));
-    }
-    if (Math.abs(stress.policy_cap_pct - 100) > 0.001) {
-      query.set("policy_cap_pct", String(stress.policy_cap_pct));
-    }
-  }
-  const qs = query.toString();
-  return `${API_BASE}/api/reports/${auditId}/${format}${qs ? `?${qs}` : ""}`;
-}
-
-export function formatSEK(val: number | null | undefined, compact = false): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "—";
-  if (compact) {
-    const abs = Math.abs(val);
-    const sign = val < 0 ? "-" : "";
-    if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(2)}M`;
-    if (abs >= 1_000) return `${sign}${(abs / 1_000).toFixed(0)}k`;
-  }
-  return `${new Intl.NumberFormat("sv-SE", {
-    maximumFractionDigits: 0,
-  }).format(Math.round(val))} SEK`;
-}
-
-export function formatDateYYYYMMDD(raw: string): string {
-  if (!raw || raw.length < 8) return raw || "—";
-  return `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
-}
-
-// ----------------------------------------------------------------------
-// Credit Institution & Customer Application Portal Types & API
-// ----------------------------------------------------------------------
-
-export type ApplicationStatus =
-  | "AWAITING_FORTNOX"
-  | "UNDERWRITING"
-  | "PENDING_REVIEW"
-  | "APPROVED_FINAL"
-  | "COUNTER_OFFER"
-  | "DECLINED_FINAL";
-
-export type ProductType = "CORPORATE_CARD" | "CREDIT_LINE" | "INVOICE_CREDIT";
-export type OfficerDecisionType = "APPROVED_FINAL" | "COUNTER_OFFER" | "DECLINED_FINAL";
-export type SandboxProfileId = "healthy_saas" | "liquidity_strain" | "tax_kbr_distress";
 
 export interface FortnoxConnectionMeta {
   connected: boolean;
@@ -428,6 +409,12 @@ export interface CreditApplicationSummary {
   fortnox_connection_mode: "live_oauth2" | "demo_sandbox" | "sie4_upload" | null;
   fortnox_sandbox_profile: string | null;
   fortnox_last_synced_at: string | null;
+  psd2_verified: boolean;
+  signatory_authority: SignatoryAuthority | null;
+  kyc_completed: boolean;
+  bankid_upfront_verified: boolean;
+  contract_signed: boolean;
+  requires_four_eyes: boolean;
   status: ApplicationStatus;
   latest_audit_id: string | null;
   engine_verdict: "APPROVED" | "MANUAL_REVIEW" | "DECLINED" | null;
@@ -442,6 +429,13 @@ export interface CreditApplicationSummary {
 
 export interface CreditApplicationDetail extends CreditApplicationSummary {
   fortnox: FortnoxConnectionMeta;
+  applicant_bankid_receipt: BankIDReceipt | null;
+  kyc_payload: KYCPayload | null;
+  psd2_snapshot: PSD2BankSnapshot | null;
+  bureau_snapshot: BureauVerificationSnapshot | null;
+  fortnox_ar_snapshot: FortnoxARSnapshot | null;
+  four_eyes: FourEyesReview;
+  credit_agreement: CreditAgreementSummary | null;
   decision: UnderwritingDecision | null;
 }
 
@@ -461,6 +455,12 @@ export interface ApplicantPublicStatus {
   fortnox_connected: boolean;
   fortnox_connection_mode: "live_oauth2" | "demo_sandbox" | "sie4_upload" | null;
   fortnox_last_synced_at: string | null;
+  psd2_verified: boolean;
+  psd2_bank_name: string | null;
+  bankid_upfront_verified: boolean;
+  applicant_bankid_receipt: BankIDReceipt | null;
+  kyc_completed: boolean;
+  signatory_authority: SignatoryAuthority | null;
   preliminary_verdict: "APPROVED" | "MANUAL_REVIEW" | "DECLINED" | null;
   indicative_limit_sek: number | null;
   final_approved_limit_sek: number | null;
@@ -468,11 +468,173 @@ export interface ApplicantPublicStatus {
   officer_name: string | null;
   officer_notes: string | null;
   officer_decided_at: string | null;
+  credit_agreement: CreditAgreementSummary | null;
   customer_headline_sv: string;
+  customer_headline_en: string;
   customer_message_sv: string;
+  customer_message_en: string;
   key_highlights_sv: string[];
+  key_highlights_en: string[];
   latest_audit_id: string | null;
 }
+
+// Default to relative /api in production (and via dev rewrite locally); never hardcode localhost:8000.
+const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "";
+
+async function handleResponse<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const rawText = await res.text();
+      if (rawText) {
+        try {
+          const parsed = JSON.parse(rawText);
+          detail = parsed.detail || detail;
+        } catch {
+          detail = rawText.slice(0, 300);
+        }
+      }
+    } catch {
+      // Keep default HTTP status fallback
+    }
+    throw new Error(detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function uploadSIE4(
+  file: File,
+  productType: ProductType = "CORPORATE_CARD"
+): Promise<UnderwritingDecision> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetch(
+    `${API_BASE}/api/underwrite/upload?product_type=${encodeURIComponent(productType)}`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+  return handleResponse<UnderwritingDecision>(res);
+}
+
+export async function loadDemoFixture(
+  demoId: SandboxProfileId,
+  productType: ProductType = "CORPORATE_CARD"
+): Promise<UnderwritingDecision> {
+  const res = await fetch(
+    `${API_BASE}/api/underwrite/demo/${demoId}?product_type=${encodeURIComponent(productType)}`,
+    {
+      method: "POST",
+    }
+  );
+  return handleResponse<UnderwritingDecision>(res);
+}
+
+export async function simulateStress(params: {
+  audit_id: string;
+  revenue_shock_pct: number;
+  st_debt_shock_pct: number;
+  policy_cap_pct: number;
+  product_type?: ProductType;
+}): Promise<UnderwritingDecision> {
+  const res = await fetch(`${API_BASE}/api/underwrite/simulate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  return handleResponse<UnderwritingDecision>(res);
+}
+
+export async function fetchAudits(limit = 20): Promise<AuditLogItem[]> {
+  const res = await fetch(`${API_BASE}/api/underwrite/audits?limit=${limit}`);
+  return handleResponse<AuditLogItem[]>(res);
+}
+
+export async function fetchAuditById(auditId: string): Promise<UnderwritingDecision> {
+  const res = await fetch(`${API_BASE}/api/underwrite/audits/${auditId}`);
+  return handleResponse<UnderwritingDecision>(res);
+}
+
+export async function getFortnoxStatus(): Promise<FortnoxStatus> {
+  const res = await fetch(`${API_BASE}/api/fortnox/status`);
+  return handleResponse<FortnoxStatus>(res);
+}
+
+export async function getFortnoxAuthUrl(): Promise<FortnoxAuthUrlResponse> {
+  const res = await fetch(`${API_BASE}/api/fortnox/auth-url`);
+  return handleResponse<FortnoxAuthUrlResponse>(res);
+}
+
+export async function connectFortnoxSandbox(
+  sandboxProfile: SandboxProfileId = "healthy_saas"
+): Promise<FortnoxStatus> {
+  const res = await fetch(`${API_BASE}/api/fortnox/connect-sandbox`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sandbox_profile: sandboxProfile }),
+  });
+  return handleResponse<FortnoxStatus>(res);
+}
+
+export async function disconnectFortnox(): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/fortnox/disconnect`, {
+    method: "POST",
+  });
+  await handleResponse<unknown>(res);
+}
+
+export async function syncFortnoxSIE4(
+  sandboxProfile: SandboxProfileId = "healthy_saas"
+): Promise<UnderwritingDecision> {
+  const res = await fetch(`${API_BASE}/api/fortnox/sync`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sandbox_profile: sandboxProfile }),
+  });
+  return handleResponse<UnderwritingDecision>(res);
+}
+
+export function getReportUrl(
+  auditId: string,
+  format: "json" | "html" | "pdf",
+  stress?: {
+    revenue_shock_pct: number;
+    st_debt_shock_pct: number;
+    policy_cap_pct: number;
+    product_type?: ProductType;
+  },
+  download = false,
+  applicationId?: string | null
+): string {
+  const query = new URLSearchParams();
+  if (download && format === "html") {
+    query.set("download", "1");
+  }
+  if (applicationId && format !== "json") {
+    query.set("application_id", applicationId);
+  }
+  if (stress) {
+    if (Math.abs(stress.revenue_shock_pct) > 0.001) {
+      query.set("revenue_shock_pct", String(stress.revenue_shock_pct));
+    }
+    if (Math.abs(stress.st_debt_shock_pct) > 0.001) {
+      query.set("st_debt_shock_pct", String(stress.st_debt_shock_pct));
+    }
+    if (Math.abs(stress.policy_cap_pct - 100) > 0.001) {
+      query.set("policy_cap_pct", String(stress.policy_cap_pct));
+    }
+    if (stress.product_type) {
+      query.set("product_type", stress.product_type);
+    }
+  }
+  const qs = query.toString();
+  return `${API_BASE}/api/reports/${auditId}/${format}${qs ? `?${qs}` : ""}`;
+}
+
+// ----------------------------------------------------------------------
+// Credit Application Workflow API (Two-Stage BankID, KYC, PSD2, Four-Eyes)
+// ----------------------------------------------------------------------
 
 export async function createCreditApplication(payload: {
   applicant_name: string;
@@ -491,6 +653,69 @@ export async function createCreditApplication(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function verifyUpfrontBankID(
+  applicationId: string,
+  payload: {
+    signer_name: string;
+    personal_number: string;
+    auth_method?: "QR_CODE" | "SAME_DEVICE";
+    org_nr?: string;
+    company_name?: string;
+    authority_override?: SignatoryAuthority;
+  }
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/bankid/verify-upfront`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function submitApplicationKYC(
+  applicationId: string,
+  payload: {
+    beneficial_owner_name: string;
+    beneficial_owner_ownership_pct: number;
+    pep_exposed: boolean;
+    pep_details?: string;
+    source_of_funds: string;
+    credit_purpose?: string;
+  }
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/kyc`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function connectApplicationPSD2(
+  applicationId: string,
+  payload: {
+    bank_name: string;
+    sandbox_profile?: SandboxProfileId;
+    verified_balance_override_sek?: number;
+  }
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/psd2/connect`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
   return handleResponse<CreditApplicationDetail>(res);
 }
 
@@ -592,6 +817,57 @@ export async function recordOfficerDecision(
   return handleResponse<CreditApplicationDetail>(res);
 }
 
+export async function approveFourEyesDecision(
+  applicationId: string,
+  payload: {
+    approver_name: string;
+    decision?: OfficerDecisionType;
+    approved_limit_sek?: number;
+    approver_notes?: string;
+  }
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/approve-four-eyes`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function acceptCounterOffer(
+  applicationId: string
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/counter-offer/accept`,
+    {
+      method: "POST",
+    }
+  );
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
+export async function signContractWithBankID(
+  applicationId: string,
+  payload: {
+    signer_name: string;
+    personal_number: string;
+    auth_method?: "QR_CODE" | "SAME_DEVICE";
+  }
+): Promise<CreditApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(applicationId)}/bankid/sign-contract`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return handleResponse<CreditApplicationDetail>(res);
+}
+
 export async function revokeApplicationFortnox(
   applicationId: string
 ): Promise<CreditApplicationDetail> {
@@ -602,6 +878,24 @@ export async function revokeApplicationFortnox(
     }
   );
   return handleResponse<CreditApplicationDetail>(res);
+}
+
+export function formatSEK(val: number | null | undefined, compact = false): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  if (compact) {
+    const abs = Math.abs(val);
+    const sign = val < 0 ? "-" : "";
+    if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(2)}M`;
+    if (abs >= 1_000) return `${sign}${(abs / 1_000).toFixed(0)}k`;
+  }
+  return `${new Intl.NumberFormat("sv-SE", {
+    maximumFractionDigits: 0,
+  }).format(Math.round(val))} SEK`;
+}
+
+export function formatDateYYYYMMDD(raw: string): string {
+  if (!raw || raw.length < 8) return raw || "—";
+  return `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
 }
 
 export function productLabelSv(product: ProductType): string {
@@ -615,3 +909,20 @@ export function productLabelSv(product: ProductType): string {
   }
 }
 
+export function productLabelBilingual(product: ProductType): string {
+  switch (product) {
+    case "CORPORATE_CARD":
+      return "Företagskort / Corporate Card";
+    case "CREDIT_LINE":
+      return "Rörelsekredit / Credit Line";
+    case "INVOICE_CREDIT":
+      return "Fakturakredit / Invoice Credit";
+  }
+}
+
+export function signatoryLabelSv(auth: SignatoryAuthority | null | undefined): string {
+  if (auth === "SOLE_SIGNATORY") return "Ensam firmatecknare";
+  if (auth === "JOINT_SIGNATORY") return "Två i förening";
+  if (auth === "UNAUTHORIZED") return "Ej behörig firmatecknare";
+  return "Ej kontrollerad";
+}

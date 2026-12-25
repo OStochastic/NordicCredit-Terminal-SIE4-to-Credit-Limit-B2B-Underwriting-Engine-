@@ -6,9 +6,12 @@ import {
   CheckCircle2,
   Clock,
   FileCode2,
+  Fingerprint,
   Inbox,
+  Landmark,
   Plus,
   RefreshCw,
+  ShieldAlert,
   UploadCloud,
 } from "lucide-react";
 import { CreditApplicationSummary, formatSEK } from "@/lib/api";
@@ -27,12 +30,27 @@ type QueueFilter = "ALL" | "PENDING" | "APPROVED" | "DECLINED";
 
 function statusBadge(app: CreditApplicationSummary): { text: string; cls: string } {
   switch (app.status) {
-    case "APPROVED_FINAL":
+    case "ACTIVE_SIGNED":
       return {
-        text: "BEVILJAD",
+        text: "AKTIV & SIGNERAD",
+        cls: "border-emerald-500/45 bg-emerald-500/20 text-emerald-200",
+      };
+    case "APPROVED_AWAITING_SIGNATURE":
+      return {
+        text: "SIGNERING VÄNTAR",
         cls: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
       };
-    case "COUNTER_OFFER":
+    case "AWAITING_CO_SIGNER":
+      return {
+        text: "MEDSIGNERING (1/2)",
+        cls: "border-amber-500/45 bg-amber-500/15 text-amber-300",
+      };
+    case "AWAITING_SECOND_APPROVAL":
+      return {
+        text: "FOUR-EYES VÄNTAR",
+        cls: "border-violet-500/45 bg-violet-500/15 text-violet-300",
+      };
+    case "COUNTER_OFFER_PENDING":
       return {
         text: "MOTBUD",
         cls: "border-amber-500/40 bg-amber-500/15 text-amber-300",
@@ -42,14 +60,20 @@ function statusBadge(app: CreditApplicationSummary): { text: string; cls: string
         text: "AVSLAGEN",
         cls: "border-rose-500/40 bg-rose-500/15 text-rose-300",
       };
-    case "AWAITING_FORTNOX":
+    case "DRAFT_KYC":
       return {
-        text: "VÄNTAR FORTNOX",
+        text: "UTKAST · KYC",
         cls: "border-slate-600/60 bg-slate-700/40 text-slate-300",
       };
+    case "AWAITING_DATA":
+      return {
+        text: "VÄNTAR DATA",
+        cls: "border-slate-600/60 bg-slate-700/40 text-slate-300",
+      };
+    case "UNDER_REVIEW":
     default:
       return {
-        text: "VÄNTAR BESLUT",
+        text: "UNDER GRANSKNING",
         cls: "border-sky-500/40 bg-sky-500/15 text-sky-300",
       };
   }
@@ -66,22 +90,26 @@ export function ApplicationsQueue({
 }: ApplicationsQueueProps) {
   const [filter, setFilter] = useState<QueueFilter>("ALL");
 
+  const isPending = (a: CreditApplicationSummary) =>
+    a.status === "DRAFT_KYC" ||
+    a.status === "AWAITING_DATA" ||
+    a.status === "UNDER_REVIEW" ||
+    a.status === "AWAITING_SECOND_APPROVAL";
+
+  const isApprovedTrack = (a: CreditApplicationSummary) =>
+    a.status === "APPROVED_AWAITING_SIGNATURE" ||
+    a.status === "COUNTER_OFFER_PENDING" ||
+    a.status === "AWAITING_CO_SIGNER" ||
+    a.status === "ACTIVE_SIGNED";
+
   const filtered = applications.filter((a) => {
-    if (filter === "PENDING") {
-      return a.status === "PENDING_REVIEW" || a.status === "AWAITING_FORTNOX";
-    }
-    if (filter === "APPROVED") {
-      return a.status === "APPROVED_FINAL" || a.status === "COUNTER_OFFER";
-    }
-    if (filter === "DECLINED") {
-      return a.status === "DECLINED_FINAL";
-    }
+    if (filter === "PENDING") return isPending(a);
+    if (filter === "APPROVED") return isApprovedTrack(a);
+    if (filter === "DECLINED") return a.status === "DECLINED_FINAL" || a.engine_verdict === "DECLINED";
     return true;
   });
 
-  const pendingCount = applications.filter(
-    (a) => a.status === "PENDING_REVIEW" || a.status === "AWAITING_FORTNOX"
-  ).length;
+  const pendingCount = applications.filter(isPending).length;
 
   return (
     <section
@@ -93,10 +121,10 @@ export function ApplicationsQueue({
         <div className="flex flex-wrap items-center gap-2">
           <Inbox className="h-4 w-4 text-sky-400" />
           <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
-            Inkomna Kreditansökningar
+            Inkomna Kreditansökningar / Application Queue
           </h2>
           <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-300 tabular-nums">
-            {pendingCount} väntar beslut
+            {pendingCount} aktiva ärenden
           </span>
           <span className="font-mono text-[10px] text-slate-500 tabular-nums">
             ({applications.length} totalt)
@@ -108,9 +136,9 @@ export function ApplicationsQueue({
             {(
               [
                 { id: "ALL", label: "Alla" },
-                { id: "PENDING", label: "Väntar" },
+                { id: "PENDING", label: "Granskning" },
                 { id: "APPROVED", label: "Beviljade" },
-                { id: "DECLINED", label: "Avslagna" },
+                { id: "DECLINED", label: "Avslag / KO" },
               ] as const
             ).map((tab) => (
               <button
@@ -165,7 +193,7 @@ export function ApplicationsQueue({
         </div>
       </div>
 
-      {/* Horizontal Scrollable Cards / High-Density Queue Grid */}
+      {/* High-Density 4-Column Queue Grid */}
       <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
         {filtered.length === 0 ? (
           <div className="col-span-full py-6 text-center font-mono text-xs text-slate-500">
@@ -225,12 +253,55 @@ export function ApplicationsQueue({
                     <span>{app.org_nr || "Väntar org.nr"}</span>
                     <span className="truncate max-w-[130px]">{app.applicant_name}</span>
                   </div>
+
+                  {/* Compact Trust Signals Row */}
+                  <div className="mt-2 flex flex-wrap items-center gap-1 font-mono text-[9px]">
+                    {app.bankid_upfront_verified && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300">
+                        <Fingerprint className="h-2.5 w-2.5" />
+                        BankID
+                      </span>
+                    )}
+                    {app.signatory_authority === "JOINT_SIGNATORY" && (
+                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
+                        Två i fören.
+                      </span>
+                    )}
+                    {app.signatory_authority === "UNAUTHORIZED" && (
+                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-300">
+                        Obehörig
+                      </span>
+                    )}
+                    {app.psd2_verified && (
+                      <span
+                        className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 ${
+                          app.application_id === "APP-2026-FR04"
+                            ? "bg-rose-500/15 text-rose-300"
+                            : "bg-sky-500/10 text-sky-300"
+                        }`}
+                      >
+                        {app.application_id === "APP-2026-FR04" ? (
+                          <ShieldAlert className="h-2.5 w-2.5" />
+                        ) : (
+                          <Landmark className="h-2.5 w-2.5" />
+                        )}
+                        PSD2
+                      </span>
+                    )}
+                    {app.requires_four_eyes && (
+                      <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-violet-300">
+                        4-Eyes
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="mt-2.5 flex items-center justify-between border-t border-[#1E293B] pt-2 font-mono text-[10px] tabular-nums">
                   <div>
                     <span className="text-slate-500">BEGÄRD </span>
-                    <span className="text-slate-300">{formatSEK(app.requested_limit_sek, true)}</span>
+                    <span className="text-slate-300">
+                      {formatSEK(app.requested_limit_sek, true)}
+                    </span>
                     <span className="mx-1 text-slate-600">→</span>
                     <span className="font-bold text-slate-100">
                       {app.officer_approved_limit_sek !== null

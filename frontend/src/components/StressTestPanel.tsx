@@ -2,7 +2,7 @@
 
 import React from "react";
 import { RotateCcw, SlidersHorizontal } from "lucide-react";
-import { UnderwritingDecision, formatSEK } from "@/lib/api";
+import { ProductType, UnderwritingDecision, formatSEK } from "@/lib/api";
 
 interface StressTestPanelProps {
   decision: UnderwritingDecision;
@@ -10,10 +10,12 @@ interface StressTestPanelProps {
   revenueShockPct: number;
   stDebtShockPct: number;
   policyCapPct: number;
+  productType: ProductType;
   simulating: boolean;
   onChangeRevenueShock: (val: number) => void;
   onChangeStDebtShock: (val: number) => void;
   onChangePolicyCap: (val: number) => void;
+  onChangeProductType: (val: ProductType) => void;
   onReset: () => void;
 }
 
@@ -23,14 +25,19 @@ export function StressTestPanel({
   revenueShockPct,
   stDebtShockPct,
   policyCapPct,
+  productType,
   simulating,
   onChangeRevenueShock,
   onChangeStDebtShock,
   onChangePolicyCap,
+  onChangeProductType,
   onReset,
 }: StressTestPanelProps) {
   const isModified =
-    revenueShockPct !== 0 || stDebtShockPct !== 0 || policyCapPct !== 100;
+    revenueShockPct !== 0 ||
+    stDebtShockPct !== 0 ||
+    policyCapPct !== 100 ||
+    (baselineDecision !== null && productType !== baselineDecision.product_type);
 
   const baseLimit = baselineDecision?.recommended_limit_sek ?? decision.recommended_limit_sek;
   const limitDiff = decision.recommended_limit_sek - baseLimit;
@@ -71,7 +78,37 @@ export function StressTestPanel({
           </button>
         </div>
 
-        <div className="mt-4 space-y-4">
+        <div className="mt-3.5 space-y-4">
+          {/* Product Formula Simulator */}
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+              Product Capacity Formula / Produktformel
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: "CORPORATE_CARD", label: "Företagskort" },
+                  { id: "INVOICE_CREDIT", label: "Fakturakredit" },
+                  { id: "CREDIT_LINE", label: "Rörelsekredit" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  id={`stress-product-${opt.id}`}
+                  type="button"
+                  onClick={() => onChangeProductType(opt.id)}
+                  className={`rounded border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                    productType === opt.id
+                      ? "border-sky-500/60 bg-sky-500/15 text-sky-200"
+                      : "border-[#1E293B] bg-[#0F151D] text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Slider 1: Revenue Shock */}
           <div>
             <div className="flex items-center justify-between text-xs">

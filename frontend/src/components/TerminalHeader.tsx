@@ -14,7 +14,11 @@ import {
   formatDateYYYYMMDD,
 } from "@/lib/api";
 
-export type DemoId = "healthy_saas" | "liquidity_strain" | "tax_kbr_distress";
+export type DemoId =
+  | "healthy_saas"
+  | "liquidity_strain"
+  | "tax_kbr_distress"
+  | "fraud_cash_mismatch";
 
 interface TerminalHeaderProps {
   decision: UnderwritingDecision | null;
@@ -25,10 +29,30 @@ interface TerminalHeaderProps {
 
 const SOURCE_LABELS: Record<UnderwritingDecision["data_source"], { text: string; tone: string }> = {
   FILE_UPLOAD: { text: "FILE UPLOAD", tone: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
-  FORTNOX_LIVE: { text: "FORTNOX LIVE", tone: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" },
-  FORTNOX_SANDBOX: { text: "FORTNOX OAUTH", tone: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" },
-  DEMO_FIXTURE: { text: "DEMO FIXTURE", tone: "bg-slate-700/60 text-slate-300 border-slate-600/60" },
-  SIMULATION: { text: "STRESS SIMULATION", tone: "bg-amber-500/15 text-amber-300 border-amber-500/30" },
+  MANUAL_SIE4_UPLOAD: {
+    text: "MANUAL SIE4",
+    tone: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  },
+  FORTNOX_OAUTH: {
+    text: "FORTNOX OAUTH2",
+    tone: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  },
+  FORTNOX_LIVE: {
+    text: "FORTNOX LIVE",
+    tone: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  },
+  FORTNOX_SANDBOX: {
+    text: "FORTNOX OAUTH",
+    tone: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  },
+  DEMO_FIXTURE: {
+    text: "DEMO FIXTURE",
+    tone: "bg-slate-700/60 text-slate-300 border-slate-600/60",
+  },
+  SIMULATION: {
+    text: "STRESS SIMULATION",
+    tone: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  },
 };
 
 export function TerminalHeader({
@@ -55,9 +79,11 @@ export function TerminalHeader({
                   <span className="text-sky-400">KREDITPRÖVNINGSTERMINAL</span>
                 </h1>
                 <div className="flex items-center gap-2 text-[10px] font-mono text-slate-400">
-                  <span>FORTNOX OAUTH2 UNDERWRITING</span>
+                  <span>POLICY {decision?.policy_version || "2026.2"}</span>
                   <span>•</span>
-                  <span>BAS 2024/2026 &amp; ABL 25:13 KBR</span>
+                  <span>BANKID + PSD2 + FORTNOX OAUTH2</span>
+                  <span>•</span>
+                  <span>BAS 2024/2026 &amp; ABL 25:13 / 21:1</span>
                 </div>
               </div>
             </div>

@@ -31,6 +31,9 @@ UNTAXED_DEFERRED_TAX_RATIO = 0.206
 # Accounts classified as Tax, VAT & Payroll Liabilities (excluding 1630 handled separately)
 TAX_VAT_PAYROLL_ACCOUNTS = {2510, 2650, 2710, 2730}
 
+# Shareholder / related-party loan accounts monitored under ABL 21 kap. 1 § (Låneförbud)
+SHAREHOLDER_LOAN_ACCOUNTS = {1385, 1680, 1684}
+
 
 def _parse_yyyymmdd(val: str) -> date | None:
     if len(val) >= 8 and val[:8].isdigit():
@@ -492,6 +495,17 @@ def map_sie_to_statements(sie: SIEData) -> FinancialStatements:
     monthly_series, st_3m, rev_3m, ap_3m = _build_monthly_series(sie, ib_year0, fy_start, fy_end)
     months_covered = _compute_months_covered(fy_start, fy_end, monthly_series)
 
+    # Extract specific BAS 1930 balance (for PSD2 Open Banking reconciliation)
+    cash_1930_bal = round(bs_balances[1930], 2) if 1930 in bs_balances else round(cash_bank, 2)
+
+    # Detect positive debit balances on shareholder/related-party loan accounts (1385, 1680, 1684)
+    sh_loan_accts = sorted(
+        acct
+        for acct in SHAREHOLDER_LOAN_ACCOUNTS
+        if bs_balances.get(acct, 0.0) > 0.01
+    )
+    sh_loan_total = round(sum(bs_balances[a] for a in sh_loan_accts), 2)
+
     return FinancialStatements(
         company_name=sie.header.company_name,
         org_nr=sie.header.org_nr,
@@ -506,6 +520,10 @@ def map_sie_to_statements(sie: SIEData) -> FinancialStatements:
         vat_2650_liability=round(vat_2650_liab, 2),
         payroll_tax_2710_liability=round(payroll_2710_liab, 2),
         social_fees_2730_liability=round(social_2730_liab, 2),
+        cash_1930_balance=cash_1930_bal,
+        shareholder_loan_balance=sh_loan_total,
+        shareholder_loan_accounts=sh_loan_accts,
+        latest_voucher_date=sie.latest_voucher_date,
         st_debt_3m_growth_pct=st_3m,
         revenue_3m_growth_pct=rev_3m,
         ap_2440_3m_growth_pct=ap_3m,

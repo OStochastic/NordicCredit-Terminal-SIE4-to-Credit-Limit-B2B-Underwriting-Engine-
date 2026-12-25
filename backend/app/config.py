@@ -27,11 +27,20 @@ class Settings(BaseSettings):
     # Leave blank on Vercel Services so OAuth redirects stay on the shared domain (same-origin)
     frontend_url: str = ""
     database_path: str = Field(default_factory=_default_database_path)
+    # Optional database URL (e.g., sqlite:///tmp/app.db or future Postgres URL)
+    database_url: str = ""
+    # Optional symmetric key for encrypting stored Fortnox OAuth2 tokens at rest
+    token_encryption_key: str = ""
     policy_max_limit_sek: float = 1_000_000.0
 
     @property
     def effective_database_path(self) -> str:
         """Use /tmp/app.db on Vercel where the deployment filesystem is read-only."""
+        if self.database_url.startswith("sqlite:///"):
+            candidate = self.database_url.removeprefix("sqlite:///")
+            if os.getenv("VERCEL") and not candidate.startswith("/tmp/"):
+                return "/tmp/app.db"
+            return candidate
         if os.getenv("VERCEL"):
             if self.database_path.startswith("/tmp/"):
                 return self.database_path

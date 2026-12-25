@@ -5,15 +5,25 @@ from __future__ import annotations
 from app.core.models import AltmanZBreakdown, CreditRatios, FinancialStatements
 
 
-def compute_credit_ratios(statements: FinancialStatements) -> CreditRatios:
-    """Compute Swedish institutional credit ratios and Altman Z''-score from FinancialStatements."""
+def compute_credit_ratios(
+    statements: FinancialStatements,
+    *,
+    overdue_60d_ar_sek: float = 0.0,
+) -> CreditRatios:
+    """Compute Swedish institutional credit ratios and Altman Z''-score from FinancialStatements.
+
+    When Fortnox /3/invoices reports overdue (>60d) accounts receivable, `overdue_60d_ar_sek`
+    is deducted from liquid current assets when computing adjusted Kassalikviditet (Quick Ratio).
+    """
     bs = statements.balance_sheet
     pl = statements.income_statement
     months = max(statements.months_covered, 1.0)
     annualize_factor = 12.0 / months
 
-    # 1. Kassalikviditet (Quick Ratio) = (Current Assets - Inventory) / Short-Term Liabilities (%)
-    quick_assets = bs.total_current_assets - bs.inventory
+    overdue_deduction = round(max(overdue_60d_ar_sek, 0.0), 2)
+
+    # 1. Kassalikviditet (Quick Ratio) = (Current Assets - Inventory - Overdue >60d AR) / ST Liabilities (%)
+    quick_assets = max(bs.total_current_assets - bs.inventory - overdue_deduction, 0.0)
     if bs.total_short_term_liabilities > 0.01:
         quick_ratio_pct: float | None = round(
             (quick_assets / bs.total_short_term_liabilities) * 100.0, 2
@@ -114,6 +124,7 @@ def compute_credit_ratios(statements: FinancialStatements) -> CreditRatios:
 
     return CreditRatios(
         quick_ratio_pct=quick_ratio_pct,
+        overdue_60d_ar_deducted_sek=overdue_deduction,
         solidity_pct=solidity_pct,
         debt_to_equity=debt_to_equity,
         interest_coverage_ratio=icr,

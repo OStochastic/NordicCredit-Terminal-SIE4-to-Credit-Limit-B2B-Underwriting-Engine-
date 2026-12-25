@@ -6,6 +6,7 @@ import { TerminalHeader } from "@/components/TerminalHeader";
 import { ApplicationsQueue } from "@/components/ApplicationsQueue";
 import { OfficerDecisionPanel } from "@/components/OfficerDecisionPanel";
 import { IngestionPanel } from "@/components/IngestionPanel";
+import { VerificationTrustStrip } from "@/components/VerificationTrustStrip";
 import { DecisionBanner } from "@/components/DecisionBanner";
 import { RatiosGrid } from "@/components/RatiosGrid";
 import { FinancialCharts } from "@/components/FinancialCharts";
@@ -18,7 +19,9 @@ import {
   CreditApplicationSummary,
   FortnoxStatus,
   OfficerDecisionType,
+  ProductType,
   UnderwritingDecision,
+  approveFourEyesDecision,
   fetchAuditById,
   fetchAudits,
   getCreditApplicationDetail,
@@ -52,16 +55,18 @@ function CreditInstitutionWorkspace() {
   const [simulating, setSimulating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Interactive Stress-Test Slider State
+  // Interactive Stress-Test & Product Formula Simulator State
   const [revenueShockPct, setRevenueShockPct] = useState<number>(0);
   const [stDebtShockPct, setStDebtShockPct] = useState<number>(0);
   const [policyCapPct, setPolicyCapPct] = useState<number>(100);
+  const [simProductType, setSimProductType] = useState<ProductType>("CORPORATE_CARD");
   const simulateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const resetStressSliders = useCallback(() => {
+  const resetStressSliders = useCallback((product: ProductType = "CORPORATE_CARD") => {
     setRevenueShockPct(0);
     setStDebtShockPct(0);
     setPolicyCapPct(100);
+    setSimProductType(product);
   }, []);
 
   const refreshMetadata = useCallback(async () => {
@@ -90,7 +95,7 @@ function CreditInstitutionWorkspace() {
         setAdHocMode(false);
         setDecision(detail.decision);
         setBaselineDecision(detail.decision);
-        resetStressSliders();
+        resetStressSliders(detail.decision?.product_type || detail.product_type);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Kunde inte öppna kreditärende.");
       } finally {
@@ -127,6 +132,7 @@ function CreditInstitutionWorkspace() {
           setSelectedAppDetail(detail);
           setDecision(detail.decision);
           setBaselineDecision(detail.decision);
+          setSimProductType(detail.decision?.product_type || detail.product_type);
         }
       } catch (err) {
         if (!mounted) return;
@@ -146,14 +152,19 @@ function CreditInstitutionWorkspace() {
   }, [urlAppId]);
 
   const triggerStressSimulation = useCallback(
-    (revShock: number, debtShock: number, capPct: number) => {
+    (revShock: number, debtShock: number, capPct: number, prodType: ProductType) => {
       if (!baselineDecision) return;
 
       if (simulateTimerRef.current) {
         clearTimeout(simulateTimerRef.current);
       }
 
-      if (revShock === 0 && debtShock === 0 && capPct === 100) {
+      if (
+        revShock === 0 &&
+        debtShock === 0 &&
+        capPct === 100 &&
+        prodType === baselineDecision.product_type
+      ) {
         setDecision(baselineDecision);
         setSimulating(false);
         return;
@@ -167,6 +178,7 @@ function CreditInstitutionWorkspace() {
             revenue_shock_pct: revShock,
             st_debt_shock_pct: debtShock,
             policy_cap_pct: capPct,
+            product_type: prodType,
           });
           setDecision(simulated);
           setError(null);
@@ -190,7 +202,7 @@ function CreditInstitutionWorkspace() {
       setAdHocMode(true);
       setDecision(result);
       setBaselineDecision(result);
-      resetStressSliders();
+      resetStressSliders(result.product_type);
       await refreshMetadata();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kunde inte läsa SIE4-filen.");
@@ -208,7 +220,7 @@ function CreditInstitutionWorkspace() {
       setSelectedAppDetail(updated);
       setDecision(updated.decision);
       setBaselineDecision(updated.decision);
-      resetStressSliders();
+      resetStressSliders(updated.decision?.product_type || updated.product_type);
       await refreshMetadata();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Fortnox-synkning misslyckades.");
@@ -249,6 +261,28 @@ function CreditInstitutionWorkspace() {
     }
   };
 
+  const handleApproveFourEyes = async (payload: {
+    approver_name: string;
+    decision?: OfficerDecisionType;
+    approved_limit_sek?: number;
+    approver_notes?: string;
+  }) => {
+    if (!selectedAppDetail) return;
+    setSubmittingDecision(true);
+    setError(null);
+    try {
+      const updated = await approveFourEyesDecision(selectedAppDetail.application_id, payload);
+      setSelectedAppDetail(updated);
+      await refreshMetadata();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Kunde inte genomföra Four-Eyes-godkännande."
+      );
+    } finally {
+      setSubmittingDecision(false);
+    }
+  };
+
   const handleLoadAudit = async (auditId: string) => {
     setLoading(true);
     setError(null);
@@ -256,7 +290,7 @@ function CreditInstitutionWorkspace() {
       const result = await fetchAuditById(auditId);
       setDecision(result);
       setBaselineDecision(result);
-      resetStressSliders();
+      resetStressSliders(result.product_type);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kunde inte ladda historisk granskning.");
     } finally {
@@ -265,7 +299,11 @@ function CreditInstitutionWorkspace() {
   };
 
   const pendingCount = applications.filter(
-    (a) => a.status === "PENDING_REVIEW" || a.status === "AWAITING_FORTNOX"
+    (a) =>
+      a.status === "DRAFT_KYC" ||
+      a.status === "AWAITING_DATA" ||
+      a.status === "UNDER_REVIEW" ||
+      a.status === "AWAITING_SECOND_APPROVAL"
   ).length;
 
   return (
@@ -289,7 +327,7 @@ function CreditInstitutionWorkspace() {
           onToggleAdHoc={() => setAdHocMode((prev) => !prev)}
         />
 
-        {/* Optional Ad-Hoc SIE4 Upload Drawer (for manual files outside the Fortnox application flow) */}
+        {/* Optional Ad-Hoc SIE4 Upload Drawer */}
         {adHocMode && (
           <IngestionPanel
             decision={decision}
@@ -302,7 +340,7 @@ function CreditInstitutionWorkspace() {
               const res = await syncFortnoxSIE4("healthy_saas");
               setDecision(res);
               setBaselineDecision(res);
-              resetStressSliders();
+              resetStressSliders(res.product_type);
               await refreshMetadata();
             }}
           />
@@ -317,7 +355,7 @@ function CreditInstitutionWorkspace() {
           </div>
         )}
 
-        {/* Officer Dossier + Fortnox Live Re-Sync + Credit Committee Sign-Off */}
+        {/* Officer Dossier + BankID/Signatory Proof + Fortnox Live Re-Sync + Four-Eyes Sign-Off */}
         {!adHocMode && selectedAppDetail && (
           <OfficerDecisionPanel
             application={selectedAppDetail}
@@ -326,22 +364,31 @@ function CreditInstitutionWorkspace() {
             onResyncFortnox={handleResyncApplicantFortnox}
             onRevokeFortnox={handleRevokeApplicantFortnox}
             onSubmitDecision={handleOfficerDecision}
+            onApproveFourEyes={handleApproveFourEyes}
           />
         )}
 
         {loading && !decision ? (
           <div className="terminal-panel flex h-64 items-center justify-center rounded-md font-mono text-xs text-slate-400">
-            LADDAR KREDITINSTITUTETS UNDERWRITING-MOTOR...
+            LADDAR KREDITINSTITUTETS UNDERWRITING-MOTOR (POLICY 2026.2)...
           </div>
         ) : decision ? (
           <>
+            {/* Compact Verification & Trust Strip right above Decision Banner */}
+            <VerificationTrustStrip
+              decision={decision}
+              application={!adHocMode ? selectedAppDetail : null}
+            />
+
             <DecisionBanner
               decision={decision}
               baselineDecision={baselineDecision}
+              applicationId={!adHocMode ? selectedAppDetail?.application_id || null : null}
               stressParams={{
                 revenue_shock_pct: revenueShockPct,
                 st_debt_shock_pct: stDebtShockPct,
                 policy_cap_pct: policyCapPct,
+                product_type: simProductType,
               }}
             />
 
@@ -358,21 +405,27 @@ function CreditInstitutionWorkspace() {
                   revenueShockPct={revenueShockPct}
                   stDebtShockPct={stDebtShockPct}
                   policyCapPct={policyCapPct}
+                  productType={simProductType}
                   simulating={simulating}
                   onChangeRevenueShock={(val) => {
                     setRevenueShockPct(val);
-                    triggerStressSimulation(val, stDebtShockPct, policyCapPct);
+                    triggerStressSimulation(val, stDebtShockPct, policyCapPct, simProductType);
                   }}
                   onChangeStDebtShock={(val) => {
                     setStDebtShockPct(val);
-                    triggerStressSimulation(revenueShockPct, val, policyCapPct);
+                    triggerStressSimulation(revenueShockPct, val, policyCapPct, simProductType);
                   }}
                   onChangePolicyCap={(val) => {
                     setPolicyCapPct(val);
-                    triggerStressSimulation(revenueShockPct, stDebtShockPct, val);
+                    triggerStressSimulation(revenueShockPct, stDebtShockPct, val, simProductType);
+                  }}
+                  onChangeProductType={(val) => {
+                    setSimProductType(val);
+                    triggerStressSimulation(revenueShockPct, stDebtShockPct, policyCapPct, val);
                   }}
                   onReset={() => {
-                    resetStressSliders();
+                    const baseProd = baselineDecision?.product_type || "CORPORATE_CARD";
+                    resetStressSliders(baseProd);
                     if (baselineDecision) setDecision(baselineDecision);
                   }}
                 />
@@ -396,11 +449,11 @@ function CreditInstitutionWorkspace() {
           selectedAppDetail && (
             <div className="terminal-panel rounded-md p-8 text-center">
               <div className="font-mono text-xs font-semibold text-amber-300">
-                ÄRENDE {selectedAppDetail.application_id} VÄNTAR PÅ FORTNOX-INLOGGNING FRÅN KUND
+                ÄRENDE {selectedAppDetail.application_id} VÄNTAR PÅ VERIFIERING / BOKFÖRINGSDATA ({selectedAppDetail.status})
               </div>
               <p className="mt-2 text-xs text-slate-400">
-                Så snart sökanden loggar in med Fortnox på kundportalen hämtas SIE4 automatiskt och
-                hela BAS-kreditprövningen visas här.
+                Så snart sökanden slutför BankID, KYC/AML och ansluter Fortnox (eller laddar upp SIE4)
+                på kundportalen visas hela BAS- och anti-bedrägeriprövningen här.
               </p>
             </div>
           )

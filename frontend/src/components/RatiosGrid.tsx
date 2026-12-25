@@ -128,7 +128,11 @@ export function RatiosGrid({ ratios, statements }: RatiosGridProps) {
         >
           {ratios.quick_ratio_pct !== null ? `${ratios.quick_ratio_pct.toFixed(1)}%` : "N/A"}
         </div>
-        <div className="mt-1 text-[11px] text-slate-400">Quick Ratio (excl. 14xx)</div>
+        <div className="mt-1 text-[11px] text-slate-400">
+          {ratios.overdue_60d_ar_deducted_sek > 0
+            ? `Excl. 14xx & ${formatSEK(ratios.overdue_60d_ar_deducted_sek, true)} >60d AR`
+            : "Quick Ratio (excl. 14xx)"}
+        </div>
         <div className="mt-2 border-t border-[#1E293B] pt-1.5 font-mono text-[10px] text-slate-500 tabular-nums">
           ST Debt: {formatSEK(statements.balance_sheet.total_short_term_liabilities, true)}
         </div>

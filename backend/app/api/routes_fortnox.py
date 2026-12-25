@@ -144,6 +144,7 @@ async def connect_sandbox(
         "healthy_saas": ("NordicFlow SaaS AB", "559214-8821"),
         "liquidity_strain": ("SveaBygg Entreprenad AB", "556842-3190"),
         "tax_kbr_distress": ("SnabbHandel Retail AB", "559103-7745"),
+        "fraud_cash_mismatch": ("SkuggTech Konsult AB", "559418-6602"),
     }
     cname, org = company_map.get(profile, company_map["healthy_saas"])
     token = await oauth.connect_demo_sandbox(company_name=cname, org_nr=org)

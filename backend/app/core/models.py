@@ -9,6 +9,31 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.core.verification import (
+    BureauVerificationSnapshot,
+    CashReconciliationResult,
+    FortnoxARSnapshot,
+    PSD2BankSnapshot,
+    SignatoryAuthority,
+    VerificationBundle,
+)
+
+POLICY_VERSION = "2026.2"
+FOUR_EYES_THRESHOLD_SEK = 250_000
+
+ProductType = Literal["CORPORATE_CARD", "CREDIT_LINE", "INVOICE_CREDIT"]
+OfficerDecisionType = Literal["APPROVED_FINAL", "COUNTER_OFFER", "DECLINED_FINAL"]
+
+DataSourceType = Literal[
+    "FILE_UPLOAD",
+    "MANUAL_SIE4_UPLOAD",
+    "FORTNOX_OAUTH",
+    "FORTNOX_LIVE",
+    "FORTNOX_SANDBOX",
+    "DEMO_FIXTURE",
+    "SIMULATION",
+]
+
 
 class FiscalYear(BaseModel):
     year_index: int
@@ -56,6 +81,7 @@ class SIEHeader(BaseModel):
 
 class SIEData(BaseModel):
     encoding_detected: str
+    sie4_sha256: str = ""
     header: SIEHeader
     accounts: dict[int, str] = Field(default_factory=dict)
     # year_index -> {account_number: sie_signed_amount}
@@ -67,6 +93,7 @@ class SIEData(BaseModel):
     total_vouchers: int = 0
     unbalanced_vouchers: int = 0
     max_voucher_diff: float = 0.0
+    latest_voucher_date: str | None = None
 
 
 class AccountLine(BaseModel):
@@ -168,6 +195,10 @@ class FinancialStatements(BaseModel):
     vat_2650_liability: float = 0.0
     payroll_tax_2710_liability: float = 0.0
     social_fees_2730_liability: float = 0.0
+    cash_1930_balance: float = 0.0  # Specific BAS 1930 bank account balance for PSD2 check
+    shareholder_loan_balance: float = 0.0  # Positive debit on 1385 / 1680 / 1684 (ABL 21:1)
+    shareholder_loan_accounts: list[int] = Field(default_factory=list)
+    latest_voucher_date: str | None = None
     st_debt_3m_growth_pct: float | None = None
     revenue_3m_growth_pct: float | None = None
     ap_2440_3m_growth_pct: float | None = None
@@ -183,7 +214,8 @@ class AltmanZBreakdown(BaseModel):
 
 
 class CreditRatios(BaseModel):
-    quick_ratio_pct: float | None = None  # Kassalikviditet (%)
+    quick_ratio_pct: float | None = None  # Kassalikviditet (%) — adjusted for >60d overdue AR
+    overdue_60d_ar_deducted_sek: float = 0.0
     solidity_pct: float = 0.0  # Soliditet (%)
     debt_to_equity: float | None = None  # Skuldsättningsgrad (x)
     interest_coverage_ratio: float | None = None  # Räntetäckningsgrad (x); None = Debt-free
@@ -234,13 +266,14 @@ class StressParameters(BaseModel):
 class UnderwritingDecision(BaseModel):
     audit_id: str
     created_at: str
-    data_source: Literal[
-        "FILE_UPLOAD",
-        "FORTNOX_LIVE",
-        "FORTNOX_SANDBOX",
-        "DEMO_FIXTURE",
-        "SIMULATION",
-    ]
+    policy_version: str = POLICY_VERSION
+    sie4_sha256: str = ""
+    verification_snapshot_hash: str = ""
+    product_type: ProductType = "CORPORATE_CARD"
+    product_formula_en: str = ""
+    product_formula_sv: str = ""
+    data_source: DataSourceType
+    psd2_verified: bool = False
     source_filename: str | None = None
     verdict: Literal["APPROVED", "MANUAL_REVIEW", "DECLINED"]
     risk_grade: Literal["AAA", "AA", "A", "B", "C", "D"]
@@ -254,7 +287,13 @@ class UnderwritingDecision(BaseModel):
     total_vouchers: int
     unbalanced_vouchers: int
     max_voucher_diff: float
+    ledger_latest_voucher_date: str | None = None
+    ledger_age_days: int | None = None
     parsing_anomalies: list[ParsingAnomaly] = Field(default_factory=list)
+    cash_reconciliation: CashReconciliationResult = Field(
+        default_factory=CashReconciliationResult
+    )
+    verification_bundle: VerificationBundle | None = None
     statements: FinancialStatements
     ratios: CreditRatios
     rules: list[RuleEvaluation] = Field(default_factory=list)
@@ -265,20 +304,72 @@ class UnderwritingDecision(BaseModel):
 
 
 # ----------------------------------------------------------------------
-# Credit Institution & Customer Application Workflow Schemas
+# Credit Institution, Two-Stage BankID, KYC/AML & Four-Eyes Schemas
 # ----------------------------------------------------------------------
 
 ApplicationStatus = Literal[
-    "AWAITING_FORTNOX",
-    "UNDERWRITING",
-    "PENDING_REVIEW",
-    "APPROVED_FINAL",
-    "COUNTER_OFFER",
+    "DRAFT_KYC",
+    "AWAITING_DATA",
+    "UNDER_REVIEW",
+    "AWAITING_SECOND_APPROVAL",
+    "APPROVED_AWAITING_SIGNATURE",
+    "COUNTER_OFFER_PENDING",
+    "AWAITING_CO_SIGNER",
+    "ACTIVE_SIGNED",
     "DECLINED_FINAL",
 ]
 
-ProductType = Literal["CORPORATE_CARD", "CREDIT_LINE", "INVOICE_CREDIT"]
-OfficerDecisionType = Literal["APPROVED_FINAL", "COUNTER_OFFER", "DECLINED_FINAL"]
+
+class BankIDReceipt(BaseModel):
+    receipt_id: str
+    stage: Literal["UPFRONT_IDENTITY", "CONTRACT_PRIMARY_SIGNER", "CONTRACT_CO_SIGNER"]
+    signer_name: str
+    personal_number_masked: str
+    auth_method: Literal["QR_CODE", "SAME_DEVICE"] = "QR_CODE"
+    signed_at: str
+    receipt_sha256: str
+
+
+class KYCPayload(BaseModel):
+    beneficial_owner_name: str
+    beneficial_owner_ownership_pct: float = 100.0
+    pep_exposed: bool = False
+    pep_details: str = ""
+    sanctions_screen_status: Literal["CLEAR", "REVIEW", "MATCH"] = "CLEAR"
+    source_of_funds: str = "Löpande rörelseintäkter (B2B)"
+    credit_purpose: str = ""
+    submitted_at: str = ""
+
+
+class CreditAgreementSummary(BaseModel):
+    agreement_id: str
+    generated_at: str
+    company_name: str
+    org_nr: str
+    product_type: ProductType
+    approved_limit_sek: int
+    signatory_rule: SignatoryAuthority = "SOLE_SIGNATORY"
+    required_signatures: int = 1
+    conditions_sv: str = ""
+    conditions_en: str = ""
+    agreement_sha256: str = ""
+    primary_signature: BankIDReceipt | None = None
+    co_signer_signature: BankIDReceipt | None = None
+
+
+class FourEyesReview(BaseModel):
+    requires_dual_control: bool = False
+    threshold_sek: int = FOUR_EYES_THRESHOLD_SEK
+    analyst_name: str | None = None
+    analyst_decision: OfficerDecisionType | None = None
+    analyst_recommended_limit_sek: int | None = None
+    analyst_notes: str | None = None
+    analyst_signed_at: str | None = None
+    approver_name: str | None = None
+    approver_decision: OfficerDecisionType | None = None
+    approver_approved_limit_sek: int | None = None
+    approver_notes: str | None = None
+    approver_signed_at: str | None = None
 
 
 class FortnoxConnectionMeta(BaseModel):
@@ -312,7 +403,13 @@ class CreditApplicationSummary(BaseModel):
     fortnox_connection_mode: Literal["live_oauth2", "demo_sandbox", "sie4_upload"] | None = None
     fortnox_sandbox_profile: str | None = None
     fortnox_last_synced_at: str | None = None
-    status: ApplicationStatus = "AWAITING_FORTNOX"
+    psd2_verified: bool = False
+    signatory_authority: SignatoryAuthority | None = None
+    kyc_completed: bool = False
+    bankid_upfront_verified: bool = False
+    contract_signed: bool = False
+    requires_four_eyes: bool = False
+    status: ApplicationStatus = "DRAFT_KYC"
     latest_audit_id: str | None = None
     engine_verdict: Literal["APPROVED", "MANUAL_REVIEW", "DECLINED"] | None = None
     engine_risk_grade: Literal["AAA", "AA", "A", "B", "C", "D"] | None = None
@@ -326,6 +423,13 @@ class CreditApplicationSummary(BaseModel):
 
 class CreditApplicationDetail(CreditApplicationSummary):
     fortnox: FortnoxConnectionMeta = Field(default_factory=FortnoxConnectionMeta)
+    applicant_bankid_receipt: BankIDReceipt | None = None
+    kyc_payload: KYCPayload | None = None
+    psd2_snapshot: PSD2BankSnapshot | None = None
+    bureau_snapshot: BureauVerificationSnapshot | None = None
+    fortnox_ar_snapshot: FortnoxARSnapshot | None = None
+    four_eyes: FourEyesReview = Field(default_factory=FourEyesReview)
+    credit_agreement: CreditAgreementSummary | None = None
     decision: UnderwritingDecision | None = None
 
 
@@ -347,6 +451,12 @@ class ApplicantPublicStatus(BaseModel):
     fortnox_connected: bool
     fortnox_connection_mode: Literal["live_oauth2", "demo_sandbox", "sie4_upload"] | None = None
     fortnox_last_synced_at: str | None = None
+    psd2_verified: bool = False
+    psd2_bank_name: str | None = None
+    bankid_upfront_verified: bool = False
+    applicant_bankid_receipt: BankIDReceipt | None = None
+    kyc_completed: bool = False
+    signatory_authority: SignatoryAuthority | None = None
     preliminary_verdict: Literal["APPROVED", "MANUAL_REVIEW", "DECLINED"] | None = None
     indicative_limit_sek: int | None = None
     final_approved_limit_sek: int | None = None
@@ -354,8 +464,11 @@ class ApplicantPublicStatus(BaseModel):
     officer_name: str | None = None
     officer_notes: str | None = None
     officer_decided_at: str | None = None
+    credit_agreement: CreditAgreementSummary | None = None
     customer_headline_sv: str
+    customer_headline_en: str
     customer_message_sv: str
+    customer_message_en: str
     key_highlights_sv: list[str] = Field(default_factory=list)
+    key_highlights_en: list[str] = Field(default_factory=list)
     latest_audit_id: str | None = None
-

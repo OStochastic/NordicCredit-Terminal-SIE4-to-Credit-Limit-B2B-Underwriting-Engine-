@@ -18,6 +18,7 @@ from app.core.models import (
     SIETransaction,
     SIEVoucher,
 )
+from app.core.verification import compute_sie4_sha256
 
 SWEDISH_CHARS = set("åäöÅÄÖéÉ")
 
@@ -389,9 +390,16 @@ def parse_sie4(raw_bytes: bytes) -> SIEData:
 
     unbalanced_count = sum(1 for v in vouchers if not v.is_balanced)
     max_diff = max((abs(v.balance_diff) for v in vouchers), default=0.0)
+    valid_ver_dates = [
+        v.date.strip()[:8]
+        for v in vouchers
+        if len(v.date.strip()) >= 8 and v.date.strip()[:8].isdigit()
+    ]
+    latest_voucher_date = max(valid_ver_dates) if valid_ver_dates else None
 
     return SIEData(
         encoding_detected=encoding_detected,
+        sie4_sha256=compute_sie4_sha256(raw_bytes),
         header=header,
         accounts=accounts,
         ib=ib,
@@ -402,4 +410,5 @@ def parse_sie4(raw_bytes: bytes) -> SIEData:
         total_vouchers=len(vouchers),
         unbalanced_vouchers=unbalanced_count,
         max_voucher_diff=round(max_diff, 2),
+        latest_voucher_date=latest_voucher_date,
     )

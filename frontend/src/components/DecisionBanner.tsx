@@ -21,16 +21,19 @@ import {
 interface DecisionBannerProps {
   decision: UnderwritingDecision;
   baselineDecision: UnderwritingDecision | null;
+  applicationId?: string | null;
   stressParams: {
     revenue_shock_pct: number;
     st_debt_shock_pct: number;
     policy_cap_pct: number;
+    product_type?: UnderwritingDecision["product_type"];
   };
 }
 
 export function DecisionBanner({
   decision,
   baselineDecision,
+  applicationId,
   stressParams,
 }: DecisionBannerProps) {
   const [waterfallOpen, setWaterfallOpen] = useState(true);
@@ -38,7 +41,7 @@ export function DecisionBanner({
   const verdictConfig = {
     APPROVED: {
       label: "APPROVED",
-      sub: "Automated B2B Card Issuance Cleared",
+      sub: "Automated Institutional Underwriting Cleared",
       pill: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
       stripe: "bg-emerald-500",
       gradeBg: "border-emerald-500/35 bg-emerald-500/10 text-emerald-300",
@@ -69,9 +72,21 @@ export function DecisionBanner({
       ? decision.recommended_limit_sek - baselineDecision.recommended_limit_sek
       : 0;
 
-  const jsonUrl = getReportUrl(decision.audit_id, "json", stressParams);
-  const htmlDownloadUrl = getReportUrl(decision.audit_id, "html", stressParams, true);
-  const htmlPrintUrl = getReportUrl(decision.audit_id, "html", stressParams);
+  const jsonUrl = getReportUrl(decision.audit_id, "json", stressParams, false, applicationId);
+  const htmlDownloadUrl = getReportUrl(
+    decision.audit_id,
+    "html",
+    stressParams,
+    true,
+    applicationId
+  );
+  const htmlPrintUrl = getReportUrl(
+    decision.audit_id,
+    "html",
+    stressParams,
+    false,
+    applicationId
+  );
 
   const maxWaterfallValue = Math.max(
     decision.base_capacity_sek,
@@ -119,6 +134,9 @@ export function DecisionBanner({
                 <span className="font-mono text-xs text-slate-400 tabular-nums">
                   ({decision.statements.org_nr || "N/A"})
                 </span>
+                <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
+                  {decision.product_type}
+                </span>
                 {isStressed && (
                   <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
                     STRESS TEST ACTIVE
@@ -129,7 +147,17 @@ export function DecisionBanner({
               <p className="mt-1 text-xs text-slate-400">{verdictConfig.sub}</p>
 
               <div className="mt-1.5 flex flex-wrap items-center gap-3 font-mono text-[10px] text-slate-500">
+                <span>POLICY v{decision.policy_version}</span>
+                <span>•</span>
                 <span>AUDIT {decision.audit_id.slice(0, 8).toUpperCase()}</span>
+                {decision.sie4_sha256 && (
+                  <>
+                    <span>•</span>
+                    <span title={decision.sie4_sha256}>
+                      SIE4 SHA {decision.sie4_sha256.slice(0, 10)}…
+                    </span>
+                  </>
+                )}
                 <span>•</span>
                 <span>
                   HARD STOPS:{" "}
@@ -166,7 +194,7 @@ export function DecisionBanner({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between xl:justify-end xl:gap-6">
             <div className="sm:text-right">
               <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                Recommended Monthly Card Limit
+                Recommended Monthly Credit Limit
               </div>
               <div className="mt-0.5 flex items-baseline gap-2 sm:justify-end">
                 <span
@@ -248,7 +276,24 @@ export function DecisionBanner({
           </button>
 
           {waterfallOpen && (
-            <div className="mt-2.5 overflow-x-auto">
+            <div className="mt-2.5 space-y-2.5 overflow-x-auto">
+              {/* Active Product Formula Banner (Bilingual EN / SV) */}
+              {(decision.product_formula_en || decision.product_formula_sv) && (
+                <div
+                  id="active-product-formula"
+                  className="rounded border border-sky-500/30 bg-sky-950/20 px-3 py-2 font-mono text-[10px]"
+                >
+                  <div className="text-sky-200">
+                    <strong className="text-sky-400">ACTIVE FORMULA:</strong>{" "}
+                    {decision.product_formula_en}
+                  </div>
+                  {decision.product_formula_sv && (
+                    <div className="mt-0.5 text-slate-400">
+                      <strong className="text-slate-300">SV:</strong> {decision.product_formula_sv}
+                    </div>
+                  )}
+                </div>
+              )}
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[#1E293B] bg-[#0F151D] font-mono text-[10px] uppercase tracking-wider text-slate-400">

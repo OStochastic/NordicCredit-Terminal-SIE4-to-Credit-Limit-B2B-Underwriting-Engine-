@@ -1,0 +1,694 @@
+#FLAGGA 0
+#FORMAT PC8
+#SIETYP 4
+#PROGRAM "Fortnox Bokf”ring" 2026.1
+#GEN 20261224
+#FNAMN "SkuggTech Konsult AB"
+#ORGNR 559418-6602
+#RAR 0 20260101 20261231
+#RAR -1 20250101 20251231
+#KPTYP BAS2024
+#VALUTA SEK
+
+#KONTO 1220 "Inventarier och verktyg"
+#KONTO 1229 "Ackumulerade avskrivningar p† inventarier"
+#KONTO 1510 "Kundfordringar"
+#KONTO 1630 "Avr„kning f”r skatter och avgifter (skattekonto)"
+#KONTO 1680 "Andra kortfristiga fordringar (aktie„garl†n / n„rst†ende)"
+#KONTO 1790 "™vriga f”rutbetalda kostnader och upplupna int„kter"
+#KONTO 1930 "F”retagskonto / checkkonto / aff„rskonto"
+#KONTO 2081 "Aktiekapital"
+#KONTO 2091 "Balanserad vinst eller f”rlust"
+#KONTO 2110 "Periodiseringsfonder"
+#KONTO 2350 "Andra l†ngfristiga skulder till kreditinstitut"
+#KONTO 2440 "Leverant”rsskulder"
+#KONTO 2510 "Skatteskulder"
+#KONTO 2650 "Redovisningskonto f”r moms"
+#KONTO 2710 "Personalskatt"
+#KONTO 2730 "Lagstadgade sociala avgifter och s„rskild l”neskatt"
+#KONTO 2910 "Upplupna l”ner"
+#KONTO 3011 "F”rs„ljning tj„nster inom Sverige, 25 % moms"
+#KONTO 4010 "Ink”p material och varor"
+#KONTO 5010 "Lokalhyra"
+#KONTO 5910 "Annonsering och marknadsf”ring"
+#KONTO 6540 "IT-tj„nster och programvaror"
+#KONTO 7010 "L”ner till tj„nstem„n"
+#KONTO 7510 "Lagstadgade sociala avgifter"
+#KONTO 7832 "Avskrivningar p† inventarier"
+#KONTO 8910 "Skatt som belastar †rets resultat"
+
+#IB 0 1220 280000.00
+#IB 0 1229 -60000.00
+#IB 0 1510 570000.00
+#IB 0 1630 35000.00
+#IB 0 1680 145000.00
+#IB 0 1790 80000.00
+#IB 0 1930 1550000.00
+#IB 0 2081 -500000.00
+#IB 0 2091 -880000.00
+#IB 0 2110 -150000.00
+#IB 0 2350 -180000.00
+#IB 0 2440 -210000.00
+#IB 0 2650 -190000.00
+#IB 0 2710 -130000.00
+#IB 0 2730 -140000.00
+#IB 0 2910 -220000.00
+
+#UB 0 1220 280000.00
+#UB 0 1229 -132000.00
+#UB 0 1510 690000.00
+#UB 0 1630 35000.00
+#UB 0 1680 385000.00
+#UB 0 1790 80000.00
+#UB 0 1930 3314000.00
+#UB 0 2081 -500000.00
+#UB 0 2091 -880000.00
+#UB 0 2110 -150000.00
+#UB 0 2350 -180000.00
+#UB 0 2440 -234000.00
+#UB 0 2510 -250000.00
+#UB 0 2650 -190000.00
+#UB 0 2710 -130000.00
+#UB 0 2730 -140000.00
+#UB 0 2910 -220000.00
+
+#RES 0 3011 -10800000.00
+#RES 0 4010 1296000.00
+#RES 0 5010 660000.00
+#RES 0 5910 600000.00
+#RES 0 6540 780000.00
+#RES 0 7010 4080000.00
+#RES 0 7510 1284000.00
+#RES 0 7832 72000.00
+#RES 0 8910 250000.00
+
+#VER A 1 20260105 "Konsultfakturering uppdrag 202601"
+{
+    #TRANS 1510 {} 1075000.00
+    #TRANS 3011 {} -860000.00
+    #TRANS 2650 {} -215000.00
+}
+#VER A 2 20260118 "Inbetalning konsultfakturor 202601"
+{
+    #TRANS 1930 {} 1065000.00
+    #TRANS 1510 {} -1065000.00
+}
+#VER A 3 20260112 "Leverant”rsfakturor kontor och IT 202601"
+{
+    #TRANS 4010 {} 103200.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 68300.00
+    #TRANS 2440 {} -341500.00
+}
+#VER A 4 20260121 "Leverant”rsbetalning 202601"
+{
+    #TRANS 2440 {} 339500.00
+    #TRANS 1930 {} -339500.00
+}
+#VER A 5 20260122 "L”ner konsulter 202601"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 6 20260123 "Skattedeklaration 202601"
+{
+    #TRANS 2650 {} 146700.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -358700.00
+}
+#VER A 7 20260124 "Betalning skattekonto 202601"
+{
+    #TRANS 1630 {} 358700.00
+    #TRANS 1930 {} -358700.00
+}
+#VER A 8 20260124 "M†nadsavskrivning inventarier 202601"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 9 20260205 "Konsultfakturering uppdrag 202602"
+{
+    #TRANS 1510 {} 1087500.00
+    #TRANS 3011 {} -870000.00
+    #TRANS 2650 {} -217500.00
+}
+#VER A 10 20260218 "Inbetalning konsultfakturor 202602"
+{
+    #TRANS 1930 {} 1077500.00
+    #TRANS 1510 {} -1077500.00
+}
+#VER A 11 20260212 "Leverant”rsfakturor kontor och IT 202602"
+{
+    #TRANS 4010 {} 104400.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 68600.00
+    #TRANS 2440 {} -343000.00
+}
+#VER A 12 20260221 "Leverant”rsbetalning 202602"
+{
+    #TRANS 2440 {} 341000.00
+    #TRANS 1930 {} -341000.00
+}
+#VER A 13 20260222 "L”ner konsulter 202602"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 14 20260223 "Skattedeklaration 202602"
+{
+    #TRANS 2650 {} 148900.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -360900.00
+}
+#VER A 15 20260224 "Betalning skattekonto 202602"
+{
+    #TRANS 1630 {} 360900.00
+    #TRANS 1930 {} -360900.00
+}
+#VER A 16 20260224 "M†nadsavskrivning inventarier 202602"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 17 20260305 "Konsultfakturering uppdrag 202603"
+{
+    #TRANS 1510 {} 1100000.00
+    #TRANS 3011 {} -880000.00
+    #TRANS 2650 {} -220000.00
+}
+#VER A 18 20260318 "Inbetalning konsultfakturor 202603"
+{
+    #TRANS 1930 {} 1090000.00
+    #TRANS 1510 {} -1090000.00
+}
+#VER A 19 20260312 "Leverant”rsfakturor kontor och IT 202603"
+{
+    #TRANS 4010 {} 105600.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 68900.00
+    #TRANS 2440 {} -344500.00
+}
+#VER A 20 20260321 "Leverant”rsbetalning 202603"
+{
+    #TRANS 2440 {} 342500.00
+    #TRANS 1930 {} -342500.00
+}
+#VER A 21 20260322 "L”ner konsulter 202603"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 22 20260323 "Skattedeklaration 202603"
+{
+    #TRANS 2650 {} 151100.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -363100.00
+}
+#VER A 23 20260324 "Betalning skattekonto 202603"
+{
+    #TRANS 1630 {} 363100.00
+    #TRANS 1930 {} -363100.00
+}
+#VER A 24 20260324 "M†nadsavskrivning inventarier 202603"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 25 20260405 "Konsultfakturering uppdrag 202604"
+{
+    #TRANS 1510 {} 1112500.00
+    #TRANS 3011 {} -890000.00
+    #TRANS 2650 {} -222500.00
+}
+#VER A 26 20260418 "Inbetalning konsultfakturor 202604"
+{
+    #TRANS 1930 {} 1102500.00
+    #TRANS 1510 {} -1102500.00
+}
+#VER A 27 20260412 "Leverant”rsfakturor kontor och IT 202604"
+{
+    #TRANS 4010 {} 106800.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 69200.00
+    #TRANS 2440 {} -346000.00
+}
+#VER A 28 20260421 "Leverant”rsbetalning 202604"
+{
+    #TRANS 2440 {} 344000.00
+    #TRANS 1930 {} -344000.00
+}
+#VER A 29 20260422 "L”ner konsulter 202604"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 30 20260423 "Skattedeklaration 202604"
+{
+    #TRANS 2650 {} 153300.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -365300.00
+}
+#VER A 31 20260424 "Betalning skattekonto 202604"
+{
+    #TRANS 1630 {} 365300.00
+    #TRANS 1930 {} -365300.00
+}
+#VER A 32 20260424 "M†nadsavskrivning inventarier 202604"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 33 20260505 "Konsultfakturering uppdrag 202605"
+{
+    #TRANS 1510 {} 1125000.00
+    #TRANS 3011 {} -900000.00
+    #TRANS 2650 {} -225000.00
+}
+#VER A 34 20260518 "Inbetalning konsultfakturor 202605"
+{
+    #TRANS 1930 {} 1115000.00
+    #TRANS 1510 {} -1115000.00
+}
+#VER A 35 20260512 "Leverant”rsfakturor kontor och IT 202605"
+{
+    #TRANS 4010 {} 108000.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 69500.00
+    #TRANS 2440 {} -347500.00
+}
+#VER A 36 20260521 "Leverant”rsbetalning 202605"
+{
+    #TRANS 2440 {} 345500.00
+    #TRANS 1930 {} -345500.00
+}
+#VER A 37 20260522 "L”ner konsulter 202605"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 38 20260523 "Skattedeklaration 202605"
+{
+    #TRANS 2650 {} 155500.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -367500.00
+}
+#VER A 39 20260524 "Betalning skattekonto 202605"
+{
+    #TRANS 1630 {} 367500.00
+    #TRANS 1930 {} -367500.00
+}
+#VER A 40 20260524 "M†nadsavskrivning inventarier 202605"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 41 20260605 "Konsultfakturering uppdrag 202606"
+{
+    #TRANS 1510 {} 1131250.00
+    #TRANS 3011 {} -905000.00
+    #TRANS 2650 {} -226250.00
+}
+#VER A 42 20260618 "Inbetalning konsultfakturor 202606"
+{
+    #TRANS 1930 {} 1121250.00
+    #TRANS 1510 {} -1121250.00
+}
+#VER A 43 20260612 "Leverant”rsfakturor kontor och IT 202606"
+{
+    #TRANS 4010 {} 108600.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 69650.00
+    #TRANS 2440 {} -348250.00
+}
+#VER A 44 20260621 "Leverant”rsbetalning 202606"
+{
+    #TRANS 2440 {} 346250.00
+    #TRANS 1930 {} -346250.00
+}
+#VER A 45 20260622 "L”ner konsulter 202606"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 46 20260623 "Skattedeklaration 202606"
+{
+    #TRANS 2650 {} 156600.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -368600.00
+}
+#VER A 47 20260624 "Betalning skattekonto 202606"
+{
+    #TRANS 1630 {} 368600.00
+    #TRANS 1930 {} -368600.00
+}
+#VER A 48 20260624 "M†nadsavskrivning inventarier 202606"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 49 20260705 "Konsultfakturering uppdrag 202607"
+{
+    #TRANS 1510 {} 1137500.00
+    #TRANS 3011 {} -910000.00
+    #TRANS 2650 {} -227500.00
+}
+#VER A 50 20260718 "Inbetalning konsultfakturor 202607"
+{
+    #TRANS 1930 {} 1127500.00
+    #TRANS 1510 {} -1127500.00
+}
+#VER A 51 20260712 "Leverant”rsfakturor kontor och IT 202607"
+{
+    #TRANS 4010 {} 109200.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 69800.00
+    #TRANS 2440 {} -349000.00
+}
+#VER A 52 20260721 "Leverant”rsbetalning 202607"
+{
+    #TRANS 2440 {} 347000.00
+    #TRANS 1930 {} -347000.00
+}
+#VER A 53 20260722 "L”ner konsulter 202607"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 54 20260723 "Skattedeklaration 202607"
+{
+    #TRANS 2650 {} 157700.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -369700.00
+}
+#VER A 55 20260724 "Betalning skattekonto 202607"
+{
+    #TRANS 1630 {} 369700.00
+    #TRANS 1930 {} -369700.00
+}
+#VER A 56 20260724 "M†nadsavskrivning inventarier 202607"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 57 20260805 "Konsultfakturering uppdrag 202608"
+{
+    #TRANS 1510 {} 1143750.00
+    #TRANS 3011 {} -915000.00
+    #TRANS 2650 {} -228750.00
+}
+#VER A 58 20260818 "Inbetalning konsultfakturor 202608"
+{
+    #TRANS 1930 {} 1133750.00
+    #TRANS 1510 {} -1133750.00
+}
+#VER A 59 20260812 "Leverant”rsfakturor kontor och IT 202608"
+{
+    #TRANS 4010 {} 109800.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 69950.00
+    #TRANS 2440 {} -349750.00
+}
+#VER A 60 20260821 "Leverant”rsbetalning 202608"
+{
+    #TRANS 2440 {} 347750.00
+    #TRANS 1930 {} -347750.00
+}
+#VER A 61 20260822 "L”ner konsulter 202608"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 62 20260823 "Skattedeklaration 202608"
+{
+    #TRANS 2650 {} 158800.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -370800.00
+}
+#VER A 63 20260824 "Betalning skattekonto 202608"
+{
+    #TRANS 1630 {} 370800.00
+    #TRANS 1930 {} -370800.00
+}
+#VER A 64 20260824 "M†nadsavskrivning inventarier 202608"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 65 20260905 "Konsultfakturering uppdrag 202609"
+{
+    #TRANS 1510 {} 1143750.00
+    #TRANS 3011 {} -915000.00
+    #TRANS 2650 {} -228750.00
+}
+#VER A 66 20260918 "Inbetalning konsultfakturor 202609"
+{
+    #TRANS 1930 {} 1133750.00
+    #TRANS 1510 {} -1133750.00
+}
+#VER A 67 20260912 "Leverant”rsfakturor kontor och IT 202609"
+{
+    #TRANS 4010 {} 109800.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 69950.00
+    #TRANS 2440 {} -349750.00
+}
+#VER A 68 20260921 "Leverant”rsbetalning 202609"
+{
+    #TRANS 2440 {} 347750.00
+    #TRANS 1930 {} -347750.00
+}
+#VER A 69 20260922 "L”ner konsulter 202609"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 70 20260923 "Skattedeklaration 202609"
+{
+    #TRANS 2650 {} 158800.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -370800.00
+}
+#VER A 71 20260924 "Betalning skattekonto 202609"
+{
+    #TRANS 1630 {} 370800.00
+    #TRANS 1930 {} -370800.00
+}
+#VER A 72 20260924 "M†nadsavskrivning inventarier 202609"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 73 20261005 "Konsultfakturering uppdrag 202610"
+{
+    #TRANS 1510 {} 1143750.00
+    #TRANS 3011 {} -915000.00
+    #TRANS 2650 {} -228750.00
+}
+#VER A 74 20261018 "Inbetalning konsultfakturor 202610"
+{
+    #TRANS 1930 {} 1133750.00
+    #TRANS 1510 {} -1133750.00
+}
+#VER A 75 20261012 "Leverant”rsfakturor kontor och IT 202610"
+{
+    #TRANS 4010 {} 109800.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 69950.00
+    #TRANS 2440 {} -349750.00
+}
+#VER A 76 20261021 "Leverant”rsbetalning 202610"
+{
+    #TRANS 2440 {} 347750.00
+    #TRANS 1930 {} -347750.00
+}
+#VER A 77 20261022 "L”ner konsulter 202610"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 78 20261023 "Skattedeklaration 202610"
+{
+    #TRANS 2650 {} 158800.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -370800.00
+}
+#VER A 79 20261024 "Betalning skattekonto 202610"
+{
+    #TRANS 1630 {} 370800.00
+    #TRANS 1930 {} -370800.00
+}
+#VER A 80 20261024 "M†nadsavskrivning inventarier 202610"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 81 20261105 "Konsultfakturering uppdrag 202611"
+{
+    #TRANS 1510 {} 1150000.00
+    #TRANS 3011 {} -920000.00
+    #TRANS 2650 {} -230000.00
+}
+#VER A 82 20261118 "Inbetalning konsultfakturor 202611"
+{
+    #TRANS 1930 {} 1140000.00
+    #TRANS 1510 {} -1140000.00
+}
+#VER A 83 20261112 "Leverant”rsfakturor kontor och IT 202611"
+{
+    #TRANS 4010 {} 110400.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 70100.00
+    #TRANS 2440 {} -350500.00
+}
+#VER A 84 20261121 "Leverant”rsbetalning 202611"
+{
+    #TRANS 2440 {} 348500.00
+    #TRANS 1930 {} -348500.00
+}
+#VER A 85 20261122 "L”ner konsulter 202611"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 86 20261123 "Skattedeklaration 202611"
+{
+    #TRANS 2650 {} 159900.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -371900.00
+}
+#VER A 87 20261124 "Betalning skattekonto 202611"
+{
+    #TRANS 1630 {} 371900.00
+    #TRANS 1930 {} -371900.00
+}
+#VER A 88 20261124 "M†nadsavskrivning inventarier 202611"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 89 20261205 "Konsultfakturering uppdrag 202612"
+{
+    #TRANS 1510 {} 1150000.00
+    #TRANS 3011 {} -920000.00
+    #TRANS 2650 {} -230000.00
+}
+#VER A 90 20261218 "Inbetalning konsultfakturor 202612"
+{
+    #TRANS 1930 {} 1140000.00
+    #TRANS 1510 {} -1140000.00
+}
+#VER A 91 20261212 "Leverant”rsfakturor kontor och IT 202612"
+{
+    #TRANS 4010 {} 110400.00
+    #TRANS 5010 {} 55000.00
+    #TRANS 6540 {} 65000.00
+    #TRANS 5910 {} 50000.00
+    #TRANS 2650 {} 70100.00
+    #TRANS 2440 {} -350500.00
+}
+#VER A 92 20261221 "Leverant”rsbetalning 202612"
+{
+    #TRANS 2440 {} 348500.00
+    #TRANS 1930 {} -348500.00
+}
+#VER A 93 20261222 "L”ner konsulter 202612"
+{
+    #TRANS 7010 {} 340000.00
+    #TRANS 7510 {} 107000.00
+    #TRANS 2710 {} -105000.00
+    #TRANS 2730 {} -107000.00
+    #TRANS 1930 {} -235000.00
+}
+#VER A 94 20261223 "Skattedeklaration 202612"
+{
+    #TRANS 2650 {} 159900.00
+    #TRANS 2710 {} 105000.00
+    #TRANS 2730 {} 107000.00
+    #TRANS 1630 {} -371900.00
+}
+#VER A 95 20261224 "Betalning skattekonto 202612"
+{
+    #TRANS 1630 {} 371900.00
+    #TRANS 1930 {} -371900.00
+}
+#VER A 96 20261224 "M†nadsavskrivning inventarier 202612"
+{
+    #TRANS 7832 {} 6000.00
+    #TRANS 1229 {} -6000.00
+}
+#VER A 97 20260815 "Utbetalning n„rst†ende / aktie„garl†n"
+{
+    #TRANS 1680 {} 240000.00
+    #TRANS 1930 {} -240000.00
+}
+#VER A 98 20261224 "Ber„knad bolagsskatt f”r r„kenskaps†ret"
+{
+    #TRANS 8910 {} 250000.00
+    #TRANS 2510 {} -250000.00
+}

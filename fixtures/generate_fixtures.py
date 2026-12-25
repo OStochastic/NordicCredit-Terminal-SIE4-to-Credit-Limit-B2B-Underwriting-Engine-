@@ -29,6 +29,7 @@ BAS_ACCOUNTS: dict[int, str] = {
     1470: "Pågående arbeten för annans räkning",
     1510: "Kundfordringar",
     1630: "Avräkning för skatter och avgifter (skattekonto)",
+    1680: "Andra kortfristiga fordringar (aktieägarlån / närstående)",
     1790: "Övriga förutbetalda kostnader och upplupna intäkter",
     1930: "Företagskonto / checkkonto / affärskonto",
     2081: "Aktiekapital",
@@ -90,11 +91,11 @@ class SIE4Builder:
         self,
         company_name: str,
         org_nr: str,
-        fy_start: str = "20250101",
-        fy_end: str = "20251231",
-        prev_start: str = "20240101",
-        prev_end: str = "20241231",
-        gen_date: str = "20260115",
+        fy_start: str = "20260101",
+        fy_end: str = "20261231",
+        prev_start: str = "20250101",
+        prev_end: str = "20251231",
+        gen_date: str = "20261224",
     ) -> None:
         self.company_name = company_name
         self.org_nr = org_nr
@@ -229,7 +230,7 @@ def build_healthy_saas_ab() -> bytes:
     ]  # Sum = 12,000,000
 
     for month_idx, rev in enumerate(monthly_revs, start=1):
-        ym = f"2025{month_idx:02d}"
+        ym = f"2026{month_idx:02d}"
         vat_out = round(rev * 0.25, 2)
         cogs = round(rev * 0.14, 2)
         rent = 65_000.00
@@ -355,7 +356,7 @@ def build_healthy_saas_ab() -> bytes:
 
     # May dividend payout (550,000 SEK) & Q2 office/server equipment purchase (320,000 SEK)
     b.add_voucher(
-        "20250520",
+        "20260520",
         "Beslutad aktieutdelning årsstämma",
         [
             (2091, 550_000.00),
@@ -363,7 +364,7 @@ def build_healthy_saas_ab() -> bytes:
         ],
     )
     b.add_voucher(
-        "20250615",
+        "20260615",
         "Inköp kontors- och serverutrustning",
         [
             (1220, 320_000.00),
@@ -372,7 +373,7 @@ def build_healthy_saas_ab() -> bytes:
     )
     # Year-end corporate income tax accrual (20.6%)
     b.add_voucher(
-        "20251231",
+        "20261231",
         "Beräknad bolagsskatt 20,6 % för räkenskapsåret",
         [
             (8910, 290_000.00),
@@ -424,7 +425,7 @@ def build_liquidity_strain_bygg_ab() -> bytes:
     ]  # Sum = 18,000,000
 
     for month_idx, rev in enumerate(monthly_revs, start=1):
-        ym = f"2025{month_idx:02d}"
+        ym = f"2026{month_idx:02d}"
         vat_out = round(rev * 0.25, 2)
         mat_cost = round(rev * 0.34, 2)  # Materials
         sub_cost = round(rev * 0.23, 2)  # Subcontractors
@@ -563,7 +564,7 @@ def build_liquidity_strain_bygg_ab() -> bytes:
 
     # Q3 heavy machinery purchase using cash (drains cash buffer below 1.5x OPEX)
     b.add_voucher(
-        "20250915",
+        "20260915",
         "Inköp grävmaskin till entreprenadflotta",
         [
             (1210, 620_000.00),
@@ -572,7 +573,7 @@ def build_liquidity_strain_bygg_ab() -> bytes:
     )
     # Year-end corporate tax accrual
     b.add_voucher(
-        "20251231",
+        "20261231",
         "Beräknad bolagsskatt för räkenskapsåret",
         [
             (8910, 120_000.00),
@@ -621,7 +622,7 @@ def build_tax_kbr_distress_ab() -> bytes:
     ]  # Sum = 7,800,000 (avg 650k/mo, quarterly 1,950k)
 
     for month_idx, rev in enumerate(monthly_revs, start=1):
-        ym = f"2025{month_idx:02d}"
+        ym = f"2026{month_idx:02d}"
         vat_out = round(rev * 0.25, 2)
         cogs = round(rev * 0.56, 2)  # Thin retail gross margin
         rent = 115_000.00  # High store leases
@@ -760,6 +761,165 @@ def build_tax_kbr_distress_ab() -> bytes:
     return b.render_bytes()
 
 
+def build_fraud_cash_mismatch_ab() -> bytes:
+    """SkuggTech Konsult AB: Looks healthy on paper in SIE4, but fails Anti-Fraud & ABL 21:1 checks.
+
+    Profile:
+    - Revenue: ~10.8M SEK/yr (~900k/mo), solid margins, clean tax account (1630 = +35,000 SEK)
+    - BAS 1930 reports ~2,450,000 SEK cash, whereas live PSD2 bank balance is only 420,000 SEK
+      -> triggers KO_CASH_TAMPERING_SUSPECTED (-82.9% shortfall > 20% and > 50,000 SEK)
+    - Positive debit balance of 385,000 SEK on BAS 1680 (Aktieägarlån / närstående)
+      -> triggers KO_PROHIBITED_SHAREHOLDER_LOAN (ABL 21 kap. 1 §)
+    """
+    b = SIE4Builder("SkuggTech Konsult AB", "559418-6602")
+    b.set_opening_balances(
+        {
+            1220: 280_000.00,
+            1229: -60_000.00,
+            1510: 570_000.00,
+            1630: 35_000.00,
+            1680: 145_000.00,  # Existing shareholder loan
+            1790: 80_000.00,
+            1930: 1_550_000.00,
+            # Total Assets = 2,600,000
+            2081: -500_000.00,
+            2091: -880_000.00,
+            2110: -150_000.00,
+            2350: -180_000.00,
+            2440: -210_000.00,
+            2650: -190_000.00,
+            2710: -130_000.00,
+            2730: -140_000.00,
+            2910: -220_000.00,
+        }
+    )
+
+    monthly_revs = [
+        860_000, 870_000, 880_000, 890_000, 900_000, 905_000,
+        910_000, 915_000, 915_000, 915_000, 920_000, 920_000,
+    ]  # Sum = 10,800,000
+
+    for month_idx, rev in enumerate(monthly_revs, start=1):
+        ym = f"2026{month_idx:02d}"
+        vat_out = round(rev * 0.25, 2)
+        cogs = round(rev * 0.12, 2)
+        rent = 55_000.00
+        it_tools = 65_000.00
+        mkt = 50_000.00
+        ext_total = cogs + rent + it_tools + mkt
+        vat_in = round(ext_total * 0.25, 2)
+
+        b.add_voucher(
+            f"{ym}05",
+            f"Konsultfakturering uppdrag {ym}",
+            [
+                (1510, rev + vat_out),
+                (3011, -rev),
+                (2650, -vat_out),
+            ],
+        )
+
+        collection = rev + vat_out - 10_000.00
+        b.add_voucher(
+            f"{ym}18",
+            f"Inbetalning konsultfakturor {ym}",
+            [
+                (1930, collection),
+                (1510, -collection),
+            ],
+        )
+
+        b.add_voucher(
+            f"{ym}12",
+            f"Leverantörsfakturor kontor och IT {ym}",
+            [
+                (4010, cogs),
+                (5010, rent),
+                (6540, it_tools),
+                (5910, mkt),
+                (2650, vat_in),
+                (2440, -(ext_total + vat_in)),
+            ],
+        )
+
+        pay_ap = ext_total + vat_in - 2_000.00
+        b.add_voucher(
+            f"{ym}21",
+            f"Leverantörsbetalning {ym}",
+            [
+                (2440, pay_ap),
+                (1930, -pay_ap),
+            ],
+        )
+
+        gross_salary = 340_000.00
+        tax_withheld = 105_000.00
+        social_fees = 107_000.00
+        net_salary = gross_salary - tax_withheld
+        b.add_voucher(
+            f"{ym}22",
+            f"Löner konsulter {ym}",
+            [
+                (7010, gross_salary),
+                (7510, social_fees),
+                (2710, -tax_withheld),
+                (2730, -social_fees),
+                (1930, -net_salary),
+            ],
+        )
+
+        net_vat_due = vat_out - vat_in
+        tax_remit = net_vat_due + tax_withheld + social_fees
+        b.add_voucher(
+            f"{ym}23",
+            f"Skattedeklaration {ym}",
+            [
+                (2650, net_vat_due),
+                (2710, tax_withheld),
+                (2730, social_fees),
+                (1630, -tax_remit),
+            ],
+        )
+        b.add_voucher(
+            f"{ym}24",
+            f"Betalning skattekonto {ym}",
+            [
+                (1630, tax_remit),
+                (1930, -tax_remit),
+            ],
+        )
+
+        b.add_voucher(
+            f"{ym}24",
+            f"Månadsavskrivning inventarier {ym}",
+            [
+                (7832, 6_000.00),
+                (1229, -6_000.00),
+            ],
+        )
+
+    # Undisclosed shareholder loan disbursements booked to BAS 1680 (+240k -> total 385k!)
+    b.add_voucher(
+        "20260815",
+        "Utbetalning närstående / aktieägarlån",
+        [
+            (1680, 240_000.00),
+            (1930, -240_000.00),
+        ],
+    )
+    # Year-end tax accrual
+    b.add_voucher(
+        "20261224",
+        "Beräknad bolagsskatt för räkenskapsåret",
+        [
+            (8910, 250_000.00),
+            (2510, -250_000.00),
+        ],
+    )
+
+    return b.render_bytes()
+
+
 def main() -> None:
     fixtures_dir = Path(__file__).resolve().parent
     backend_fixtures_dir = fixtures_dir.parent / "backend" / "app" / "fixtures"
@@ -768,6 +928,7 @@ def main() -> None:
         "healthy_saas_ab.se": build_healthy_saas_ab(),
         "liquidity_strain_bygg_ab.se": build_liquidity_strain_bygg_ab(),
         "tax_kbr_distress_ab.se": build_tax_kbr_distress_ab(),
+        "fraud_cash_mismatch_ab.se": build_fraud_cash_mismatch_ab(),
     }
     for filename, payload in outputs.items():
         for target_dir in (fixtures_dir, backend_fixtures_dir):

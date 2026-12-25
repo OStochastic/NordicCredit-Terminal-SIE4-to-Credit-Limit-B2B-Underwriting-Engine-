@@ -1,10 +1,15 @@
-"""Institutional Credit Memo generator (structured JSON + print-ready A4 HTML)."""
+"""Institutional Credit Memo generator (structured JSON + print-ready bilingual A4 HTML).
+
+Pure & deterministic inside app.core: takes UnderwritingDecision (and optional CreditApplicationDetail)
+and produces a print-ready A4 HTML Credit Memo with cryptographic audit hashes (SIE4 SHA-256,
+Verification Snapshot SHA-256, BankID receipt hashes, Four-Eyes governance, and Product Formula).
+"""
 
 from __future__ import annotations
 
 from jinja2 import BaseLoader, Environment
 
-from app.core.models import UnderwritingDecision
+from app.core.models import CreditApplicationDetail, UnderwritingDecision
 
 
 def _fmt_sek(val: float | int | None) -> str:
@@ -25,6 +30,25 @@ def _fmt_num(val: float | None, suffix: str = "") -> str:
     return f"{val:.2f}{suffix}"
 
 
+def _short_hash(val: str | None, length: int = 16) -> str:
+    if not val:
+        return "—"
+    return f"{val[:length]}…" if len(val) > length else val
+
+
+PRODUCT_LABELS: dict[str, tuple[str, str]] = {
+    "CORPORATE_CARD": ("Corporate Card", "Företagskort"),
+    "INVOICE_CREDIT": ("Invoice Credit", "Fakturakredit"),
+    "CREDIT_LINE": ("Revolving Credit Line", "Rörelsekredit"),
+}
+
+SIGNATORY_LABELS: dict[str, tuple[str, str]] = {
+    "SOLE_SIGNATORY": ("Sole Signatory (Ensam firmatecknare)", "Verified"),
+    "JOINT_SIGNATORY": ("Joint Signatory (Två i förening — Co-Signer Required)", "Dual Sig"),
+    "UNAUTHORIZED": ("Unauthorized Signatory (Ej behörig firmatecknare)", "Blocked"),
+}
+
+
 CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -33,9 +57,9 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
   <style>
     @page {
       size: A4;
-      margin: 14mm 15mm 16mm 15mm;
+      margin: 13mm 14mm 15mm 14mm;
       @bottom-right {
-        content: "NordicCredit Terminal · Audit {{ d.audit_id[:8] }} · Page " counter(page) " of " counter(pages);
+        content: "NordicCredit Institut · Policy {{ d.policy_version }} · Audit {{ d.audit_id[:8] }} · Page " counter(page) " of " counter(pages);
         font-size: 8px;
         color: #64748b;
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -47,21 +71,19 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
       color: #0f172a;
       background: #ffffff;
       margin: 0;
-      padding: 24px;
-      font-size: 11px;
-      line-height: 1.45;
+      padding: 22px;
+      font-size: 10.5px;
+      line-height: 1.42;
     }
-    .memo-shell {
-      max-width: 900px;
-      margin: 0 auto;
-    }
+    .memo-shell { max-width: 920px; margin: 0 auto; }
     .topbar {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       border-bottom: 2px solid #0f172a;
-      padding-bottom: 12px;
-      margin-bottom: 16px;
+      padding-bottom: 11px;
+      margin-bottom: 14px;
+      gap: 16px;
     }
     .brand {
       font-size: 9px;
@@ -71,23 +93,21 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
       font-weight: 700;
     }
     h1 {
-      font-size: 20px;
-      margin: 4px 0 2px 0;
+      font-size: 19px;
+      margin: 3px 0 2px 0;
       letter-spacing: -0.02em;
     }
     .meta {
-      font-size: 10px;
+      font-size: 9.5px;
       color: #475569;
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     }
-    .verdict-box {
-      text-align: right;
-    }
+    .verdict-box { text-align: right; flex-shrink: 0; }
     .badge {
       display: inline-block;
-      padding: 5px 12px;
+      padding: 5px 11px;
       font-weight: 700;
-      font-size: 11px;
+      font-size: 10.5px;
       letter-spacing: 0.08em;
       border-radius: 4px;
       text-transform: uppercase;
@@ -96,57 +116,88 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
     .badge-MANUAL_REVIEW { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
     .badge-DECLINED { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
     .limit-hero {
-      font-size: 22px;
+      font-size: 21px;
       font-weight: 800;
       font-family: 'JetBrains Mono', ui-monospace, monospace;
-      margin-top: 6px;
+      margin-top: 5px;
       color: #0f172a;
     }
     .summary-strip {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-      margin-bottom: 18px;
+      gap: 9px;
+      margin-bottom: 14px;
+    }
+    .trust-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
     }
     .kpi {
       border: 1px solid #e2e8f0;
       background: #f8fafc;
       border-radius: 4px;
-      padding: 9px 11px;
+      padding: 8px 10px;
     }
+    .trust-card {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      border-radius: 4px;
+      padding: 7px 9px;
+    }
+    .trust-ok { border-left: 3px solid #16a34a; }
+    .trust-warn { border-left: 3px solid #d97706; }
+    .trust-fail { border-left: 3px solid #dc2626; }
+    .trust-neutral { border-left: 3px solid #64748b; }
     .kpi-label {
-      font-size: 9px;
+      font-size: 8.5px;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: #64748b;
-      font-weight: 600;
+      font-weight: 700;
     }
     .kpi-value {
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 700;
       font-family: 'JetBrains Mono', ui-monospace, monospace;
       margin-top: 2px;
       color: #0f172a;
     }
+    .trust-value {
+      font-size: 11px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: #0f172a;
+    }
     .kpi-sub {
-      font-size: 9px;
+      font-size: 8.5px;
       color: #64748b;
       margin-top: 2px;
     }
+    .formula-banner {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-left: 3px solid #0284c7;
+      border-radius: 4px;
+      padding: 7px 10px;
+      margin-bottom: 8px;
+      font-size: 9.5px;
+    }
     h2 {
-      font-size: 12px;
+      font-size: 11.5px;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: #1e293b;
       border-bottom: 1px solid #cbd5e1;
       padding-bottom: 4px;
-      margin: 18px 0 8px 0;
+      margin: 15px 0 8px 0;
     }
     table {
       width: 100%;
       border-collapse: collapse;
-      margin-bottom: 12px;
-      font-size: 10px;
+      margin-bottom: 11px;
+      font-size: 9.5px;
     }
     th {
       text-align: left;
@@ -154,13 +205,13 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
       color: #334155;
       font-weight: 700;
       text-transform: uppercase;
-      font-size: 9px;
+      font-size: 8.5px;
       letter-spacing: 0.05em;
-      padding: 6px 8px;
+      padding: 5px 7px;
       border-bottom: 1px solid #cbd5e1;
     }
     td {
-      padding: 6px 8px;
+      padding: 5px 7px;
       border-bottom: 1px solid #e2e8f0;
       vertical-align: top;
     }
@@ -169,34 +220,44 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
       font-family: 'JetBrains Mono', ui-monospace, monospace;
       white-space: nowrap;
     }
-    .mono {
-      font-family: 'JetBrains Mono', ui-monospace, monospace;
-    }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
     .pill-ko {
-      background: #fee2e2; color: #991b1b; padding: 2px 6px; border-radius: 3px; font-weight: 700; font-size: 9px;
+      background: #fee2e2; color: #991b1b; padding: 2px 5px; border-radius: 3px; font-weight: 700; font-size: 8.5px;
     }
     .pill-soft {
-      background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 3px; font-weight: 700; font-size: 9px;
+      background: #fef3c7; color: #92400e; padding: 2px 5px; border-radius: 3px; font-weight: 700; font-size: 8.5px;
     }
     .pill-pass {
-      background: #ecfdf5; color: #065f46; padding: 2px 6px; border-radius: 3px; font-weight: 600; font-size: 9px;
+      background: #ecfdf5; color: #065f46; padding: 2px 5px; border-radius: 3px; font-weight: 600; font-size: 8.5px;
     }
     .two-col {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 16px;
+      gap: 14px;
     }
     .total-row td {
       font-weight: 700;
       background: #f8fafc;
       border-top: 1px solid #94a3b8;
     }
-    .footer-note {
-      margin-top: 18px;
-      padding-top: 10px;
-      border-top: 1px solid #e2e8f0;
-      font-size: 9px;
-      color: #64748b;
+    .crypto-footer {
+      margin-top: 16px;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      border-radius: 4px;
+      font-size: 8.5px;
+      color: #475569;
+    }
+    .crypto-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 16px;
+      margin-top: 6px;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 8px;
+      color: #334155;
+      word-break: break-all;
     }
     .print-toolbar {
       display: flex;
@@ -204,9 +265,9 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
       align-items: center;
       background: #0f172a;
       color: #e2e8f0;
-      padding: 10px 14px;
+      padding: 9px 14px;
       border-radius: 6px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
       font-size: 11px;
     }
     .print-toolbar button {
@@ -219,9 +280,7 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
       font-weight: 600;
       cursor: pointer;
     }
-    .print-toolbar button:hover {
-      background: #0369a1;
-    }
+    .print-toolbar button:hover { background: #0369a1; }
     @media print {
       body { padding: 0; }
       .print-toolbar { display: none !important; }
@@ -231,29 +290,199 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
 <body>
 <div class="memo-shell">
   <div class="print-toolbar">
-    <span><strong>NordicCredit Terminal</strong> · Print-Ready A4 Institutional Credit Memo</span>
-    <button type="button" onclick="window.print()">Print / Save as PDF</button>
+    <span><strong>NordicCredit Institut</strong> · Print-Ready A4 Institutional Credit Memo / Kredit-PM (Policy {{ d.policy_version }})</span>
+    <button type="button" onclick="window.print()">Print / Save as PDF (Skriv ut / PDF)</button>
   </div>
+
   <div class="topbar">
     <div>
-      <div class="brand">NORDIC CREDIT TERMINAL // INSTITUTIONAL B2B UNDERWRITING MEMO</div>
+      <div class="brand">NORDIC CREDIT INSTITUT // INSTITUTIONAL B2B CREDIT MEMO &middot; KREDIT-PM (POLICY {{ d.policy_version }})</div>
       <h1>{{ d.statements.company_name }}</h1>
       <div class="meta">
         Org.nr: {{ d.statements.org_nr or "N/A" }} &nbsp;|&nbsp;
-        FY: {{ d.statements.fiscal_year_start }} – {{ d.statements.fiscal_year_end }} ({{ "%.0f"|format(d.statements.months_covered) }} mos) &nbsp;|&nbsp;
-        Source: {{ d.data_source }} ({{ d.encoding_detected|upper }})
+        Product / Produkt: {{ product_en }} ({{ product_sv }}) &nbsp;|&nbsp;
+        FY: {{ d.statements.fiscal_year_start }} – {{ d.statements.fiscal_year_end }} ({{ "%.0f"|format(d.statements.months_covered) }} mos)
       </div>
       <div class="meta">
-        Audit ID: {{ d.audit_id }} &nbsp;|&nbsp; Generated: {{ d.created_at[:19] }} UTC &nbsp;|&nbsp;
-        Vouchers: {{ d.total_vouchers }} (Unbalanced: {{ d.unbalanced_vouchers }}, Max Diff: {{ "%.2f"|format(d.max_voucher_diff) }} SEK)
+        Source: {{ d.data_source }} ({{ d.encoding_detected|upper }}) &nbsp;|&nbsp;
+        Vouchers: {{ d.total_vouchers }} (Unbalanced: {{ d.unbalanced_vouchers }}, Diff: {{ "%.2f"|format(d.max_voucher_diff) }} SEK) &nbsp;|&nbsp;
+        Latest #VER: {{ d.ledger_latest_voucher_date or "N/A" }}{% if d.ledger_age_days is not none %} ({{ d.ledger_age_days }}d){% endif %}
       </div>
+      {% if app %}
+      <div class="meta">
+        Application ID: {{ app.application_id }} &nbsp;|&nbsp;
+        Requested: {{ fmt_sek(app.requested_limit_sek) }} &nbsp;|&nbsp;
+        Lifecycle Status: {{ app.status }}
+      </div>
+      {% endif %}
     </div>
     <div class="verdict-box">
-      <span class="badge badge-{{ d.verdict }}">{{ d.verdict.replace("_", " ") }} · GRADE {{ d.risk_grade }}</span>
+      <span class="badge badge-{{ d.verdict }}">{{ d.verdict.replace("_", " ") }} &middot; GRADE {{ d.risk_grade }}</span>
       <div class="limit-hero">{{ fmt_sek(d.recommended_limit_sek) }}</div>
-      <div class="meta">Recommended Monthly Corporate Card Limit</div>
+      <div class="meta">Recommended Monthly Limit / Rekommenderad limit</div>
+      {% if app and app.officer_approved_limit_sek is not none %}
+      <div class="meta" style="color:#0f172a;font-weight:700;margin-top:2px;">
+        Committee Decision: {{ app.officer_decision }} ({{ fmt_sek(app.officer_approved_limit_sek) }})
+      </div>
+      {% endif %}
     </div>
   </div>
+
+  <!-- Verification & Trust Summary -->
+  <h2>1. Verification, Identity &amp; Anti-Fraud Controls / Verifiering &amp; Bedrägerikontroll</h2>
+  <div class="trust-grid">
+    <!-- BankID & Bolagsverket -->
+    {% set sig_auth = (app.signatory_authority if app and app.signatory_authority else (d.verification_bundle.signatory_authority if d.verification_bundle else None)) %}
+    <div class="trust-card {% if sig_auth == 'UNAUTHORIZED' %}trust-fail{% elif sig_auth == 'JOINT_SIGNATORY' %}trust-warn{% elif sig_auth == 'SOLE_SIGNATORY' %}trust-ok{% else %}trust-neutral{% endif %}">
+      <div class="kpi-label">BankID &amp; Bolagsverket</div>
+      <div class="trust-value">{{ sig_auth or "Not Checked" }}</div>
+      <div class="kpi-sub">
+        {% if app and app.applicant_bankid_receipt %}
+          {{ app.applicant_bankid_receipt.signer_name }}<br />
+          <span class="mono">SHA: {{ short_hash(app.applicant_bankid_receipt.receipt_sha256, 12) }}</span>
+        {% elif sig_auth %}
+          Registry verified
+        {% else %}
+          Standalone SIE4 mode
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- KYC / AML -->
+    <div class="trust-card {% if app and app.kyc_payload and app.kyc_payload.sanctions_screen_status == 'MATCH' %}trust-fail{% elif app and app.kyc_payload and app.kyc_payload.pep_exposed %}trust-warn{% elif app and app.kyc_completed %}trust-ok{% else %}trust-neutral{% endif %}">
+      <div class="kpi-label">KYC / AML</div>
+      <div class="trust-value">
+        {% if app and app.kyc_payload %}
+          {{ app.kyc_payload.sanctions_screen_status }}{% if app.kyc_payload.pep_exposed %} · PEP{% endif %}
+        {% else %}
+          Not Submitted
+        {% endif %}
+      </div>
+      <div class="kpi-sub">
+        {% if app and app.kyc_payload %}
+          UBO: {{ app.kyc_payload.beneficial_owner_name }} ({{ "%.0f"|format(app.kyc_payload.beneficial_owner_ownership_pct) }}%)
+        {% else %}
+          Standalone SIE4 mode
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Open Banking PSD2 vs 1930 -->
+    {% set psd2_obj = (d.verification_bundle.psd2 if d.verification_bundle and d.verification_bundle.psd2 else (app.psd2_snapshot if app else None)) %}
+    <div class="trust-card {% if d.cash_reconciliation.tampering_suspected %}trust-fail{% elif d.cash_reconciliation.status == 'MATCHED' %}trust-ok{% else %}trust-warn{% endif %}">
+      <div class="kpi-label">Open Banking (1930)</div>
+      <div class="trust-value">
+        {% if d.cash_reconciliation.tampering_suspected %}
+          MISMATCH ALERT
+        {% elif d.cash_reconciliation.psd2_balance_sek is not none %}
+          {{ d.cash_reconciliation.status }} ({{ psd2_obj.bank_name if psd2_obj else "PSD2" }})
+        {% else %}
+          Unverified
+        {% endif %}
+      </div>
+      <div class="kpi-sub">
+        {% if d.cash_reconciliation.psd2_balance_sek is not none %}
+          PSD2: {{ fmt_sek(d.cash_reconciliation.psd2_balance_sek) }} vs 1930: {{ fmt_sek(d.cash_reconciliation.bas_1930_sek) }}
+        {% else %}
+          BAS 1930: {{ fmt_sek(d.cash_reconciliation.bas_1930_sek) }}
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- UC / Skatteverket -->
+    {% set bureau = (d.verification_bundle.bureau if d.verification_bundle and d.verification_bundle.bureau else (app.bureau_snapshot if app else None)) %}
+    <div class="trust-card {% if bureau and (bureau.kronofogden_debt_sek > 0 or not bureau.f_skatt_active or not bureau.vat_registered or bureau.payment_remarks_count >= 2) %}trust-fail{% elif bureau and bureau.company_age_months < 12 %}trust-warn{% elif bureau %}trust-ok{% else %}trust-neutral{% endif %}">
+      <div class="kpi-label">UC / Skatteverket</div>
+      <div class="trust-value">
+        {% if bureau %}
+          {% if bureau.kronofogden_debt_sek > 0 %}KFM: {{ fmt_sek(bureau.kronofogden_debt_sek) }}{% elif not bureau.f_skatt_active %}No F-skatt{% else %}Clean · {{ bureau.company_age_months }}m{% endif %}
+        {% else %}
+          Not Queried
+        {% endif %}
+      </div>
+      <div class="kpi-sub">
+        {% if bureau %}
+          F-skatt: {{ "Yes" if bureau.f_skatt_active else "NO" }} · Moms: {{ "Yes" if bureau.vat_registered else "NO" }} · Remarks: {{ bureau.payment_remarks_count }}
+        {% else %}
+          Standalone SIE4 mode
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Ledger Freshness -->
+    <div class="trust-card {% if d.ledger_age_days is not none and d.ledger_age_days > 150 %}trust-fail{% elif d.ledger_age_days is not none and d.ledger_age_days >= 61 %}trust-warn{% elif d.ledger_age_days is not none %}trust-ok{% else %}trust-neutral{% endif %}">
+      <div class="kpi-label">Ledger Freshness (#VER)</div>
+      <div class="trust-value">{{ d.ledger_latest_voucher_date or "N/A" }}</div>
+      <div class="kpi-sub">
+        {% if d.ledger_age_days is not none %}
+          Age: {{ d.ledger_age_days }} days (KO &gt; 150d)
+        {% else %}
+          No voucher dates
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if app and (app.four_eyes.analyst_name or app.credit_agreement) %}
+  <table>
+    <thead>
+      <tr>
+        <th>Governance &amp; Signing Audit / Styrning &amp; BankID-signering</th>
+        <th>Primary Officer / Signer</th>
+        <th>Second Approver / Co-Signer</th>
+        <th>Cryptographic Proof (SHA-256)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if app.four_eyes.analyst_name or app.four_eyes.approver_name %}
+      <tr>
+        <td><strong>Four-Eyes Dual Control</strong>{% if app.four_eyes.requires_dual_control %} (&gt; 250 000 SEK){% endif %}</td>
+        <td>
+          {% if app.four_eyes.analyst_name %}
+            Analyst: {{ app.four_eyes.analyst_name }} ({{ app.four_eyes.analyst_decision }} · {{ fmt_sek(app.four_eyes.analyst_recommended_limit_sek) }})
+          {% else %}—{% endif %}
+        </td>
+        <td>
+          {% if app.four_eyes.approver_name %}
+            Committee: {{ app.four_eyes.approver_name }} ({{ app.four_eyes.approver_decision }} · {{ fmt_sek(app.four_eyes.approver_approved_limit_sek) }})
+          {% elif app.four_eyes.requires_dual_control %}
+            Pending Second Approver
+          {% else %}
+            Single-signoff tier
+          {% endif %}
+        </td>
+        <td class="mono">{{ app.four_eyes.approver_signed_at or app.four_eyes.analyst_signed_at or "—" }}</td>
+      </tr>
+      {% endif %}
+      {% if app.credit_agreement %}
+      <tr>
+        <td><strong>Credit Agreement (Kreditavtal)</strong><br /><span class="meta">{{ app.credit_agreement.agreement_id }} · {{ fmt_sek(app.credit_agreement.approved_limit_sek) }}</span></td>
+        <td>
+          {% if app.credit_agreement.primary_signature %}
+            Signed: {{ app.credit_agreement.primary_signature.signer_name }} ({{ app.credit_agreement.primary_signature.personal_number_masked }})<br />
+            <span class="mono">{{ short_hash(app.credit_agreement.primary_signature.receipt_sha256, 16) }}</span>
+          {% else %}
+            Awaiting Primary BankID Signature
+          {% endif %}
+        </td>
+        <td>
+          {% if app.credit_agreement.required_signatures == 2 %}
+            {% if app.credit_agreement.co_signer_signature %}
+              Co-Signed: {{ app.credit_agreement.co_signer_signature.signer_name }} ({{ app.credit_agreement.co_signer_signature.personal_number_masked }})<br />
+              <span class="mono">{{ short_hash(app.credit_agreement.co_signer_signature.receipt_sha256, 16) }}</span>
+            {% else %}
+              Awaiting Co-Signer (Två i förening)
+            {% endif %}
+          {% else %}
+            Single Signatory (1/1)
+          {% endif %}
+        </td>
+        <td class="mono">AGR: {{ short_hash(app.credit_agreement.agreement_sha256, 20) }}</td>
+      </tr>
+      {% endif %}
+    </tbody>
+  </table>
+  {% endif %}
 
   <div class="summary-strip">
     <div class="kpi">
@@ -264,7 +493,7 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
     <div class="kpi">
       <div class="kpi-label">Kassalikviditet (Quick)</div>
       <div class="kpi-value">{{ fmt_pct(d.ratios.quick_ratio_pct) }}</div>
-      <div class="kpi-sub">Policy floor: 100.0%</div>
+      <div class="kpi-sub">{% if d.ratios.overdue_60d_ar_deducted_sek > 0 %}Excl. {{ fmt_sek(d.ratios.overdue_60d_ar_deducted_sek) }} &gt;60d AR{% else %}Policy floor: 100.0%{% endif %}</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Soliditet (Solidity)</div>
@@ -278,7 +507,11 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
     </div>
   </div>
 
-  <h2>1. Credit Limit Waterfall (Deterministic Audit Trail)</h2>
+  <h2>2. Credit Limit Waterfall &amp; Product Formula / Kreditlimituträkning</h2>
+  <div class="formula-banner">
+    <strong>Active Product Formula (EN):</strong> {{ d.product_formula_en }}<br />
+    <span style="color:#475569;"><strong>Aktiv produktformel (SV):</strong> {{ d.product_formula_sv }}</span>
+  </div>
   <table>
     <thead>
       <tr>
@@ -304,13 +537,13 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
     </tbody>
   </table>
 
-  <h2>2. Underwriting Policy & BAS Rule Evaluation</h2>
+  <h2>3. Deterministic Policy &amp; Anti-Fraud Rule Evaluation (Policy {{ d.policy_version }})</h2>
   <table>
     <thead>
       <tr>
         <th>Status</th>
-        <th>Rule Code &amp; Description</th>
-        <th>BAS Accounts</th>
+        <th>Rule Code &amp; Bilingual Rationale (EN / SV)</th>
+        <th>BAS / Source</th>
         <th>Observed vs. Threshold</th>
         <th class="num">Haircut</th>
       </tr>
@@ -328,7 +561,7 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
           {% endif %}
         </td>
         <td>
-          <strong>{{ r.code }}</strong> — {{ r.title }}<br />
+          <strong>{{ r.code }}</strong> — {{ r.title }} / <em>{{ r.title_sv }}</em><br />
           <span>{{ r.rationale_en }}</span><br />
           <span style="color:#64748b;font-style:italic;">SV: {{ r.rationale_sv }}</span>
         </td>
@@ -342,7 +575,7 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
 
   <div class="two-col">
     <div>
-      <h2>3. Reconstructed Income Statement (RR)</h2>
+      <h2>4. Reconstructed Income Statement (RR)</h2>
       <table>
         <tbody>
           <tr><td>Net Revenue (3000–3799)</td><td class="num">{{ fmt_sek(d.statements.income_statement.net_revenue) }}</td></tr>
@@ -361,14 +594,17 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
       </table>
     </div>
     <div>
-      <h2>4. Reconstructed Balance Sheet (BR)</h2>
+      <h2>5. Reconstructed Balance Sheet (BR)</h2>
       <table>
         <tbody>
           <tr><td>Fixed Assets (1000–1399)</td><td class="num">{{ fmt_sek(d.statements.balance_sheet.fixed_assets) }}</td></tr>
           <tr><td>Inventory &amp; WIP (1400–1499)</td><td class="num">{{ fmt_sek(d.statements.balance_sheet.inventory) }}</td></tr>
           <tr><td>Accounts Receivable (1500–1599)</td><td class="num">{{ fmt_sek(d.statements.balance_sheet.accounts_receivable) }}</td></tr>
           <tr><td>Tax Account Asset (1630+) &amp; Other Rec.</td><td class="num">{{ fmt_sek(d.statements.balance_sheet.tax_account_asset + d.statements.balance_sheet.other_short_term_receivables) }}</td></tr>
-          <tr><td>Cash &amp; Bank (1900–1999)</td><td class="num">{{ fmt_sek(d.statements.balance_sheet.cash_and_bank) }}</td></tr>
+          {% if d.statements.shareholder_loan_balance > 0 %}
+          <tr style="background:#fef2f2;color:#991b1b;"><td><strong>Shareholder Loans (1385/1680/1684 · ABL 21:1)</strong></td><td class="num"><strong>{{ fmt_sek(d.statements.shareholder_loan_balance) }}</strong></td></tr>
+          {% endif %}
+          <tr><td>Cash &amp; Bank (1900–1999 · 1930: {{ fmt_sek(d.statements.cash_1930_balance) }})</td><td class="num">{{ fmt_sek(d.statements.balance_sheet.cash_and_bank) }}</td></tr>
           <tr class="total-row"><td>Total Assets (Summa tillgångar)</td><td class="num">{{ fmt_sek(d.statements.balance_sheet.total_assets) }}</td></tr>
           <tr><td>Share Capital / Aktiekapital (2081)</td><td class="num">{{ fmt_sek(d.statements.balance_sheet.share_capital) }}</td></tr>
           <tr><td>Adjusted Equity (incl. 79.4% of 21xx)</td><td class="num">{{ fmt_sek(d.statements.balance_sheet.adjusted_equity) }}</td></tr>
@@ -383,10 +619,23 @@ CREDIT_MEMO_HTML_TEMPLATE = """<!DOCTYPE html>
     </div>
   </div>
 
-  <div class="footer-note">
-    This Credit Memo was produced deterministically by NordicCredit Terminal from raw Swedish SIE4 bookkeeping records using BAS 2024/2026 rules.
-    Untaxed reserves (2100–2199) are split 79.4% equity / 20.6% deferred tax per Swedish corporate credit underwriting convention.
-    Credit balances on Skattekonto (1630) are reclassified as short-term tax liabilities.
+  <div class="crypto-footer">
+    <strong>Cryptographic Audit Trail &amp; Regulatory Basis / Kryptografisk revisionskedja:</strong>
+    Produced deterministically by NordicCredit Institut (Policy {{ d.policy_version }}) from Swedish SIE4 records using BAS 2024/2026 rules.
+    Untaxed reserves (2100–2199) are split 79.4% equity / 20.6% deferred tax. Credit balances on Skattekonto (1630) are reclassified as tax liabilities.
+    Shareholder loans (1385/1680/1684) are evaluated against ABL 21 kap. 1 §.
+    <div class="crypto-grid">
+      <div><strong>Audit ID:</strong> {{ d.audit_id }}</div>
+      <div><strong>Policy Version:</strong> {{ d.policy_version }} &middot; <strong>Generated:</strong> {{ d.created_at[:19] }} UTC</div>
+      <div><strong>SIE4 SHA-256:</strong> {{ d.sie4_sha256 or "N/A" }}</div>
+      <div><strong>Verification Snapshot SHA-256:</strong> {{ d.verification_snapshot_hash or "N/A" }}</div>
+      {% if app and app.applicant_bankid_receipt %}
+      <div><strong>Upfront BankID SHA-256:</strong> {{ app.applicant_bankid_receipt.receipt_sha256 }}</div>
+      {% endif %}
+      {% if app and app.credit_agreement %}
+      <div><strong>Credit Agreement SHA-256:</strong> {{ app.credit_agreement.agreement_sha256 }}</div>
+      {% endif %}
+    </div>
   </div>
 </div>
 {% if auto_print %}
@@ -400,12 +649,24 @@ _jinja_env = Environment(loader=BaseLoader(), autoescape=True)
 _memo_template = _jinja_env.from_string(CREDIT_MEMO_HTML_TEMPLATE)
 
 
-def render_credit_memo_html(decision: UnderwritingDecision, *, auto_print: bool = False) -> str:
-    """Render an institutional print-ready A4 HTML Credit Memo from UnderwritingDecision."""
+def render_credit_memo_html(
+    decision: UnderwritingDecision,
+    *,
+    application: CreditApplicationDetail | None = None,
+    auto_print: bool = False,
+) -> str:
+    """Render an institutional print-ready bilingual A4 HTML Credit Memo."""
+    product_en, product_sv = PRODUCT_LABELS.get(
+        decision.product_type, ("Corporate Card", "Företagskort")
+    )
     return _memo_template.render(
         d=decision,
+        app=application,
+        product_en=product_en,
+        product_sv=product_sv,
         auto_print=auto_print,
         fmt_sek=_fmt_sek,
         fmt_pct=_fmt_pct,
         fmt_num=_fmt_num,
+        short_hash=_short_hash,
     )

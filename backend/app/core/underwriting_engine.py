@@ -1,29 +1,39 @@
-"""Deterministic B2B corporate card underwriting rules engine and credit limit calculator.
+"""Deterministic B2B institutional underwriting rules engine and product-specific limit calculator.
 
-100% deterministic, stateless, and I/O-free:
-- Every Knock-Out rule, Soft Flag haircut, Risk Grade, and SEK of monthly credit limit
-  is directly traceable to explicit BAS chart-of-accounts figures and institutional thresholds.
+100% deterministic, stateless, and I/O-free (Policy Version 2026.2):
+- Every Hard Stop, Soft Flag haircut, Risk Grade, and SEK of monthly credit limit is traceable
+  to exact BAS 2024/2026 accounts, #VER voucher dates, or structured external verification payloads.
 """
 
 from __future__ import annotations
 
 import math
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
 from app.core.bas_mapper import map_sie_to_statements
 from app.core.models import (
+    POLICY_VERSION,
     CreditRatios,
+    DataSourceType,
     FinancialStatements,
     LimitWaterfallStep,
     ParsingAnomaly,
+    ProductType,
     RuleEvaluation,
     SIEData,
     StressParameters,
     UnderwritingDecision,
 )
 from app.core.ratios import compute_credit_ratios
+from app.core.verification import (
+    CashReconciliationResult,
+    VerificationBundle,
+    compute_ledger_age_days,
+    compute_verification_snapshot_hash,
+    reconcile_psd2_vs_bas1930,
+)
 
 GRADE_MULTIPLIERS: dict[str, float] = {
     "AAA": 1.00,
@@ -35,6 +45,31 @@ GRADE_MULTIPLIERS: dict[str, float] = {
 }
 
 LIMIT_ROUNDING_INCREMENT_SEK = 5_000
+SHAREHOLDER_LOAN_KO_THRESHOLD_SEK = 10_000.0
+STALE_LEDGER_SOFT_DAYS = 61
+STALE_LEDGER_KO_DAYS = 150
+
+MANUAL_REVIEW_FORCING_FLAGS = {
+    "FLAG_DISTRESS_ZSCORE",
+    "FLAG_STALE_BOOKKEEPING",
+    "FLAG_MANUAL_SIE4_UNVERIFIED",
+    "FLAG_YOUNG_COMPANY",
+}
+
+PRODUCT_FORMULA_DESCRIPTIONS: dict[ProductType, tuple[str, str]] = {
+    "CORPORATE_CARD": (
+        "Corporate Card (Företagskort): min(25% Monthly Rev, 35% Verified Cash 19xx, 40% Adj. Equity, Policy Cap)",
+        "Företagskort: min(25 % månadsoms., 35 % verifierad kassa 19xx, 40 % just. EK, policytak)",
+    ),
+    "INVOICE_CREDIT": (
+        "Invoice Credit (Fakturakredit): min(75% Eligible AR 1510 excl. >60d, 50% Monthly Rev, 60% Adj. Equity, Policy Cap)",
+        "Fakturakredit: min(75 % godkända kundfordr. 1510 exkl. >60d, 50 % månadsoms., 60 % just. EK, policytak)",
+    ),
+    "CREDIT_LINE": (
+        "Revolving Credit Line (Rörelsekredit): min(35% Monthly Rev, 50% Adj. Equity, 2.5x Monthly EBITDA, Policy Cap)",
+        "Rörelsekredit: min(35 % månadsoms., 50 % just. EK, 2,5x månads-EBITDA, policytak)",
+    ),
+}
 
 
 def _fmt_sek(amount: float) -> str:
@@ -65,32 +100,47 @@ def apply_stress_to_statements(
         pl.total_operating_income = round(pl.net_revenue + pl.other_operating_income, 2)
         pl.cogs = round(max(pl.cogs + delta_cogs, 0.0), 2)
         pl.gross_profit = round(pl.total_operating_income - pl.cogs, 2)
-        pl.ebitda = round(pl.gross_profit - pl.opex - pl.personnel_costs - pl.other_operating_expenses, 2)
+        pl.ebitda = round(
+            pl.gross_profit - pl.opex - pl.personnel_costs - pl.other_operating_expenses, 2
+        )
         pl.ebit = round(pl.ebitda - pl.depreciation_amortization, 2)
-        pl.profit_before_appropriations = round(pl.ebit + pl.financial_income - pl.financial_expenses, 2)
-        pl.net_income = round(pl.profit_before_appropriations + pl.appropriations - pl.income_tax, 2)
+        pl.profit_before_appropriations = round(
+            pl.ebit + pl.financial_income - pl.financial_expenses, 2
+        )
+        pl.net_income = round(
+            pl.profit_before_appropriations + pl.appropriations - pl.income_tax, 2
+        )
 
         # Flow operating shock through Cash & Equity (keeping Assets == Equity + Liabilities)
         if bs.cash_and_bank + delta_gross_profit >= 0.0:
             bs.cash_and_bank = round(bs.cash_and_bank + delta_gross_profit, 2)
+            stressed.cash_1930_balance = round(
+                max(stressed.cash_1930_balance + delta_gross_profit, 0.0), 2
+            )
         else:
-            # Cash exhausts to 0; remaining deficit becomes short-term liquidity bridge liability
             cash_drop = bs.cash_and_bank
             st_bridge = abs(delta_gross_profit) - cash_drop
             bs.cash_and_bank = 0.0
-            bs.other_short_term_liabilities = round(bs.other_short_term_liabilities + st_bridge, 2)
+            stressed.cash_1930_balance = 0.0
+            bs.other_short_term_liabilities = round(
+                bs.other_short_term_liabilities + st_bridge, 2
+            )
 
         bs.retained_earnings_and_other_equity = round(
             bs.retained_earnings_and_other_equity + delta_gross_profit, 2
         )
 
-        # Update monthly series revenue proportionally for charts
         for pt in stressed.monthly_series:
             pt.revenue = round(max(pt.revenue * (1.0 + rev_factor), 0.0), 2)
-            pt.ending_cash = round(max(pt.ending_cash + (delta_gross_profit / max(len(stressed.monthly_series), 1)), 0.0), 2)
+            pt.ending_cash = round(
+                max(
+                    pt.ending_cash + (delta_gross_profit / max(len(stressed.monthly_series), 1)),
+                    0.0,
+                ),
+                2,
+            )
 
-    # 2. Short-Term Debt Shock (0% to +50%): simulates unrecorded short-term supplier/accrued liabilities
-    #    eroding equity (expense/payable shock), directly stressing Liquidity, Solidity, and Altman Z''.
+    # 2. Short-Term Debt Shock (0% to +50%)
     if abs(stress.st_debt_shock_pct) >= 1e-6:
         debt_factor = stress.st_debt_shock_pct / 100.0
         delta_st_debt = round(bs.total_short_term_liabilities * debt_factor, 2)
@@ -104,9 +154,10 @@ def apply_stress_to_statements(
                 stressed.st_debt_3m_growth_pct + stress.st_debt_shock_pct, 2
             )
         for idx, pt in enumerate(stressed.monthly_series):
-            # Ramp debt shock across Q4 / trailing months
             weight = (idx + 1) / max(len(stressed.monthly_series), 1)
-            pt.ending_short_term_debt = round(pt.ending_short_term_debt + delta_st_debt * weight, 2)
+            pt.ending_short_term_debt = round(
+                pt.ending_short_term_debt + delta_st_debt * weight, 2
+            )
 
     # Recompute all Balance Sheet totals deterministically
     bs.total_current_assets = round(
@@ -148,13 +199,25 @@ def _evaluate_rules(
     ratios: CreditRatios,
     unbalanced_vouchers: int,
     max_voucher_diff: float,
+    data_source: DataSourceType,
+    psd2_verified: bool,
+    cash_recon: CashReconciliationResult,
+    verification: VerificationBundle | None,
+    ledger_age_days: int | None,
 ) -> list[RuleEvaluation]:
-    """Evaluate all Hard-Stop (Knock-Out) and Soft-Flag rules deterministically."""
+    """Evaluate all Hard-Stop (Knock-Out) and Soft-Flag institutional underwriting rules."""
     bs = statements.balance_sheet
     rules: list[RuleEvaluation] = []
+    bureau = verification.bureau if verification else None
+    fortnox_ar = verification.fortnox_ar if verification else None
+    signatory = (
+        verification.signatory_authority
+        if verification and verification.signatory_authority is not None
+        else (bureau.signatory_rule if bureau else None)
+    )
 
     # ------------------------------------------------------------------
-    # HARD STOPS (KNOCK-OUTS)
+    # HARD STOPS (KNOCK-OUTS) — 10 Deterministic Institutional Rules
     # ------------------------------------------------------------------
 
     # 1. KO_KBR_RISK: Adjusted Equity < 50% of Share Capital (2081) (ABL 25 kap. 13 §)
@@ -194,11 +257,10 @@ def _evaluate_rules(
         )
     )
 
-    # 2. KO_TAX_ARREARS: Severe Skattekonto debt (1630 credit > 15% monthly rev)
-    #    OR elevated VAT/Payroll liabilities (2650+2710+2730 > 35% quarterly rev)
+    # 2. KO_TAX_ARREARS: Severe Skattekonto debt or elevated VAT/Payroll liabilities
     monthly_rev = ratios.monthly_avg_revenue
     quarterly_rev = monthly_rev * 3.0
-    credit_1630 = bs.tax_account_liability_1630  # > 0 when 1630 has credit (negative) balance
+    credit_1630 = bs.tax_account_liability_1630
     vat_payroll_core = (
         statements.vat_2650_liability
         + statements.payroll_tax_2710_liability
@@ -208,9 +270,7 @@ def _evaluate_rules(
     thresh_1630 = 0.15 * monthly_rev
     thresh_2650_2730 = 0.35 * quarterly_rev
 
-    cond_1630 = credit_1630 > 0.01 and (
-        monthly_rev <= 0.01 or credit_1630 > thresh_1630
-    )
+    cond_1630 = credit_1630 > 0.01 and (monthly_rev <= 0.01 or credit_1630 > thresh_1630)
     cond_vat_payroll = vat_payroll_core > 0.01 and (
         quarterly_rev > 0.01 and vat_payroll_core > thresh_2650_2730
     )
@@ -249,7 +309,7 @@ def _evaluate_rules(
         )
     )
 
-    # 3. KO_BOOKKEEPING_INTEGRITY: Unbalanced vouchers OR Total Assets <= 0
+    # 3. KO_BOOKKEEPING_INTEGRITY
     integrity_triggered = unbalanced_vouchers > 0 or bs.total_assets <= 0.0
     rules.append(
         RuleEvaluation(
@@ -279,7 +339,7 @@ def _evaluate_rules(
         )
     )
 
-    # 4. KO_CRITICAL_INSOLVENCY: Negative Adjusted Equity AND Quick Ratio < 50%
+    # 4. KO_CRITICAL_INSOLVENCY
     insolvency_triggered = (
         bs.adjusted_equity < 0.0
         and ratios.quick_ratio_pct is not None
@@ -312,11 +372,238 @@ def _evaluate_rules(
         )
     )
 
+    # 5. KO_UNAUTHORIZED_SIGNATORY (Bolagsverket)
+    unauth_sig_triggered = signatory == "UNAUTHORIZED"
+    sig_display = signatory or "Not checked"
+    rules.append(
+        RuleEvaluation(
+            code="KO_UNAUTHORIZED_SIGNATORY",
+            category="HARD_STOP",
+            triggered=unauth_sig_triggered,
+            severity="CRITICAL",
+            title="Unauthorized Signatory (Bolagsverket)",
+            title_sv="Obehörig firmatecknare (Bolagsverket)",
+            rationale_en=(
+                "BankID-authenticated applicant is not listed as an authorized company signatory (firmatecknare) in Bolagsverket records."
+                if unauth_sig_triggered
+                else f"Signatory authority verified via Bolagsverket: {sig_display}."
+                if signatory
+                else "No unauthorized signatory flag detected (pending Bolagsverket check)."
+            ),
+            rationale_sv=(
+                "Sökanden som legitimerade sig med BankID saknar firmateckningsrätt enligt Bolagsverkets register."
+                if unauth_sig_triggered
+                else f"Firmateckningsrätt verifierad mot Bolagsverket: {sig_display}."
+                if signatory
+                else "Ingen obehörig firmatecknare registrerad."
+            ),
+            bas_accounts=["Bolagsverket", "BankID"],
+            observed_value=sig_display,
+            threshold="SOLE_SIGNATORY or JOINT_SIGNATORY",
+            haircut_pct=100.0 if unauth_sig_triggered else 0.0,
+        )
+    )
+
+    # 6. KO_KRONOFOGDEN_ARREARS (UC / Kronofogden)
+    kfm_debt = bureau.kronofogden_debt_sek if bureau else 0.0
+    remarks = bureau.payment_remarks_count if bureau else 0
+    kfm_triggered = bureau is not None and (kfm_debt > 0.01 or remarks >= 2)
+    rules.append(
+        RuleEvaluation(
+            code="KO_KRONOFOGDEN_ARREARS",
+            category="HARD_STOP",
+            triggered=kfm_triggered,
+            severity="CRITICAL",
+            title="Kronofogden Debt / Payment Remarks (UC)",
+            title_sv="Skuldsaldo hos Kronofogden / Betalningsanmärkningar",
+            rationale_en=(
+                f"External bureau (UC/Kronofogden) reports active enforcement debt of {_fmt_sek(kfm_debt)} and {remarks} recent payment remark(s)."
+                if kfm_triggered
+                else f"Clean UC/Kronofogden check: 0 SEK enforcement debt, {remarks} payment remark(s)."
+                if bureau
+                else "No external bureau enforcement arrears reported."
+            ),
+            rationale_sv=(
+                f"Kreditupplysning (UC/Kronofogden) visar aktivt skuldsaldo ({_fmt_sek(kfm_debt)}) och/eller {remarks} betalningsanmärkningar."
+                if kfm_triggered
+                else f"Ren UC/Kronofogden-kontroll: 0 SEK skuldsaldo, {remarks} betalningsanmärkningar."
+                if bureau
+                else "Inga Kronofogden-skulder rapporterade."
+            ),
+            bas_accounts=["UC", "Kronofogden"],
+            observed_value=(
+                f"KFM: {_fmt_sek(kfm_debt)} | Remarks: {remarks}"
+                if bureau
+                else "Not queried"
+            ),
+            threshold="KFM debt == 0 SEK AND remarks < 2",
+            haircut_pct=100.0 if kfm_triggered else 0.0,
+        )
+    )
+
+    # 7. KO_NO_F_SKATT (Skatteverket)
+    no_fskatt_triggered = bureau is not None and (
+        not bureau.f_skatt_active or not bureau.vat_registered
+    )
+    rules.append(
+        RuleEvaluation(
+            code="KO_NO_F_SKATT",
+            category="HARD_STOP",
+            triggered=no_fskatt_triggered,
+            severity="CRITICAL",
+            title="Missing F-Skatt or VAT Registration",
+            title_sv="Saknar F-skatt eller momsregistrering",
+            rationale_en=(
+                f"Skatteverket registry check failed: F-skatt active={bureau.f_skatt_active}, VAT registered={bureau.vat_registered}."
+                if no_fskatt_triggered and bureau
+                else "Active F-skatt and VAT registration verified with Skatteverket."
+                if bureau
+                else "No F-skatt / VAT disqualification reported."
+            ),
+            rationale_sv=(
+                f"Skatteverkets registerkontroll underkänd: F-skatt={bureau.f_skatt_active}, Momsregistrerad={bureau.vat_registered}."
+                if no_fskatt_triggered and bureau
+                else "Godkänd för F-skatt och momsregistrerad hos Skatteverket."
+                if bureau
+                else "Ingen avregistrering från F-skatt/moms."
+            ),
+            bas_accounts=["Skatteverket", "2650"],
+            observed_value=(
+                f"F-skatt: {'Yes' if bureau.f_skatt_active else 'No'} | VAT: {'Yes' if bureau.vat_registered else 'No'}"
+                if bureau
+                else "Not queried"
+            ),
+            threshold="F-skatt active AND VAT registered",
+            haircut_pct=100.0 if no_fskatt_triggered else 0.0,
+        )
+    )
+
+    # 8. KO_CASH_TAMPERING_SUSPECTED (PSD2 vs BAS 1930)
+    tampering_triggered = cash_recon.tampering_suspected
+    rules.append(
+        RuleEvaluation(
+            code="KO_CASH_TAMPERING_SUSPECTED",
+            category="HARD_STOP",
+            triggered=tampering_triggered,
+            severity="CRITICAL",
+            title="Suspected Cash Manipulation (PSD2 vs. BAS 1930)",
+            title_sv="Misstänkt kassamanipulation (PSD2 mot BAS 1930)",
+            rationale_en=(
+                f"Open Banking (PSD2) live bank balance ({_fmt_sek(cash_recon.psd2_balance_sek or 0)}) is "
+                f"{cash_recon.shortfall_pct:.1f}% ({_fmt_sek(cash_recon.shortfall_sek)}) lower than BAS 1930 "
+                f"({_fmt_sek(cash_recon.bas_1930_sek)}), breaching the >20% AND >50 000 SEK anti-fraud threshold."
+                if tampering_triggered and cash_recon.shortfall_pct is not None
+                else (
+                    f"PSD2 live balance ({_fmt_sek(cash_recon.psd2_balance_sek or 0)}) reconciles with BAS 1930 "
+                    f"({_fmt_sek(cash_recon.bas_1930_sek)}, status: {cash_recon.status})."
+                    if cash_recon.psd2_balance_sek is not None
+                    else f"PSD2 not connected; BAS 1930 reports {_fmt_sek(cash_recon.bas_1930_sek)}."
+                )
+            ),
+            rationale_sv=(
+                f"Realtidssaldo via Open Banking (PSD2: {_fmt_sek(cash_recon.psd2_balance_sek or 0)}) understiger "
+                f"bokfört BAS 1930 ({_fmt_sek(cash_recon.bas_1930_sek)}) med {cash_recon.shortfall_pct:.1f}% "
+                f"({_fmt_sek(cash_recon.shortfall_sek)}), vilket överskrider bedrägerigränsen (>20 % och >50 000 kr)."
+                if tampering_triggered and cash_recon.shortfall_pct is not None
+                else (
+                    f"PSD2-banksaldo ({_fmt_sek(cash_recon.psd2_balance_sek or 0)}) stämmer överens med BAS 1930 ({_fmt_sek(cash_recon.bas_1930_sek)})."
+                    if cash_recon.psd2_balance_sek is not None
+                    else f"PSD2 ej anslutet; bokfört saldo på BAS 1930 är {_fmt_sek(cash_recon.bas_1930_sek)}."
+                )
+            ),
+            bas_accounts=["1930", "PSD2"],
+            observed_value=(
+                f"PSD2: {_fmt_sek(cash_recon.psd2_balance_sek)} vs 1930: {_fmt_sek(cash_recon.bas_1930_sek)} "
+                f"(-{cash_recon.shortfall_pct:.1f}%)"
+                if cash_recon.psd2_balance_sek is not None and cash_recon.shortfall_pct is not None
+                else f"Unverified (1930: {_fmt_sek(cash_recon.bas_1930_sek)})"
+            ),
+            threshold="Shortfall <= 20% OR <= 50 000 SEK",
+            haircut_pct=100.0 if tampering_triggered else 0.0,
+        )
+    )
+
+    # 9. KO_PROHIBITED_SHAREHOLDER_LOAN (ABL 21 kap. 1 § on 1385, 1680, 1684)
+    sh_loan_triggered = statements.shareholder_loan_balance > SHAREHOLDER_LOAN_KO_THRESHOLD_SEK
+    sh_accts_str = (
+        ", ".join(str(a) for a in statements.shareholder_loan_accounts)
+        if statements.shareholder_loan_accounts
+        else "1385/1680/1684"
+    )
+    rules.append(
+        RuleEvaluation(
+            code="KO_PROHIBITED_SHAREHOLDER_LOAN",
+            category="HARD_STOP",
+            triggered=sh_loan_triggered,
+            severity="CRITICAL",
+            title="Prohibited Shareholder Loan Risk (ABL 21:1)",
+            title_sv="Misstänkt förbjudet aktieägarlån (ABL 21 kap. 1 §)",
+            rationale_en=(
+                f"Positive debit balance of {_fmt_sek(statements.shareholder_loan_balance)} detected on "
+                f"related-party/shareholder loan account(s) {sh_accts_str} (> 10 000 SEK), flagging potential "
+                "violation of the Swedish Companies Act lending prohibition (ABL 21 kap. 1 §)."
+                if sh_loan_triggered
+                else f"No prohibited shareholder/related-party loan balances > 10 000 SEK on BAS 1385/1680/1684 ({_fmt_sek(statements.shareholder_loan_balance)})."
+            ),
+            rationale_sv=(
+                f"Debetsaldo på {_fmt_sek(statements.shareholder_loan_balance)} på närstående-/aktieägarlånekonto "
+                f"{sh_accts_str} (> 10 000 kr) indikerar risk för olagligt lån enligt ABL 21 kap. 1 §."
+                if sh_loan_triggered
+                else f"Inga förbjudna aktieägarlån > 10 000 kr upptäckta på BAS 1385/1680/1684 ({_fmt_sek(statements.shareholder_loan_balance)})."
+            ),
+            bas_accounts=["1385", "1680", "1684"],
+            observed_value=f"{_fmt_sek(statements.shareholder_loan_balance)} ({sh_accts_str})",
+            threshold="<= 10 000 SEK debit on 1385/1680/1684",
+            haircut_pct=100.0 if sh_loan_triggered else 0.0,
+        )
+    )
+
+    # 10. KO_CRITICALLY_STALE_LEDGER (> 150 days since latest #VER)
+    crit_stale_triggered = ledger_age_days is not None and ledger_age_days > STALE_LEDGER_KO_DAYS
+    ver_date_str = statements.latest_voucher_date or "N/A"
+    rules.append(
+        RuleEvaluation(
+            code="KO_CRITICALLY_STALE_LEDGER",
+            category="HARD_STOP",
+            triggered=crit_stale_triggered,
+            severity="CRITICAL",
+            title="Critically Stale Bookkeeping Ledger (> 150 Days)",
+            title_sv="Kraftigt inaktuell bokföring (> 150 dagar)",
+            rationale_en=(
+                f"Latest #VER voucher date ({ver_date_str}) is {ledger_age_days} days old (> 150-day hard stop), "
+                "indicating abandoned or severely lagging bookkeeping unsuitable for credit underwriting."
+                if crit_stale_triggered
+                else (
+                    f"Latest #VER voucher ({ver_date_str}) is {ledger_age_days} day(s) old (within 150-day hard limit)."
+                    if ledger_age_days is not None
+                    else "No voucher dates available for freshness check."
+                )
+            ),
+            rationale_sv=(
+                f"Senaste bokförda verifikation ({ver_date_str}) är {ledger_age_days} dagar gammal (> 150 dagar), vilket utlöser direkt avslag."
+                if crit_stale_triggered
+                else (
+                    f"Senaste verifikation ({ver_date_str}) är {ledger_age_days} dagar gammal (inom 150-dagarsgränsen)."
+                    if ledger_age_days is not None
+                    else "Inga verifikationsdatum för aktualitetskontroll."
+                )
+            ),
+            bas_accounts=["#VER"],
+            observed_value=(
+                f"{ledger_age_days}d old (latest {ver_date_str})"
+                if ledger_age_days is not None
+                else "N/A"
+            ),
+            threshold="<= 150 days since latest #VER",
+            haircut_pct=100.0 if crit_stale_triggered else 0.0,
+        )
+    )
+
     # ------------------------------------------------------------------
-    # SOFT FLAGS (RISK HAIRCUTS + MANUAL REVIEW TRIGGERS)
+    # SOFT FLAGS (RISK HAIRCUTS + MANUAL REVIEW TRIGGERS) — 10 Rules
     # ------------------------------------------------------------------
 
-    # 5. FLAG_SURGING_ST_DEBT: Short-term liabilities (24xx-29xx) grew > 30% over last 3 months faster than revenue growth
+    # 11. FLAG_SURGING_ST_DEBT
     st_g = statements.st_debt_3m_growth_pct
     rev_g = statements.revenue_3m_growth_pct
     excess_st_growth = (st_g - (rev_g or 0.0)) if st_g is not None else None
@@ -359,8 +646,13 @@ def _evaluate_rules(
         )
     )
 
-    # 6. FLAG_LOW_LIQUIDITY: Quick Ratio < 100% (-25% limit haircut)
+    # 12. FLAG_LOW_LIQUIDITY
     low_liq_triggered = ratios.quick_ratio_pct is not None and ratios.quick_ratio_pct < 100.0
+    ar_adj_note = (
+        f" (after deducting {_fmt_sek(ratios.overdue_60d_ar_deducted_sek)} >60d overdue AR)"
+        if ratios.overdue_60d_ar_deducted_sek > 0
+        else ""
+    )
     rules.append(
         RuleEvaluation(
             code="FLAG_LOW_LIQUIDITY",
@@ -370,12 +662,12 @@ def _evaluate_rules(
             title="Sub-100% Quick Ratio (Kassalikviditet)",
             title_sv="Låg kassalikviditet (< 100 %)",
             rationale_en=(
-                f"Quick Ratio is {qr_str} (< 100% institutional minimum), indicating liquid assets excluding inventory cannot fully cover short-term obligations."
+                f"Quick Ratio is {qr_str}{ar_adj_note} (< 100% institutional minimum), indicating liquid assets excluding inventory cannot fully cover short-term obligations."
                 if low_liq_triggered
-                else f"Quick Ratio of {qr_str} exceeds the 100% liquidity coverage threshold."
+                else f"Quick Ratio of {qr_str}{ar_adj_note} exceeds the 100% liquidity coverage threshold."
             ),
             rationale_sv=(
-                f"Kassalikviditeten uppgår till {qr_str}, under riktmärket 100 %. Omsättningstillgångar exkl. lager täcker ej kortfristiga skulder."
+                f"Kassalikviditeten uppgår till {qr_str}{ar_adj_note}, under riktmärket 100 %. Likvida tillgångar täcker ej kortfristiga skulder."
                 if low_liq_triggered
                 else f"Kassalikviditeten ({qr_str}) uppfyller riktvärdet (>= 100 %)."
             ),
@@ -386,7 +678,7 @@ def _evaluate_rules(
         )
     )
 
-    # 7. FLAG_WEAK_ICR: Interest Coverage Ratio < 1.5x (-20% limit haircut)
+    # 13. FLAG_WEAK_ICR
     weak_icr_triggered = (
         ratios.interest_coverage_ratio is not None and ratios.interest_coverage_ratio < 1.5
     )
@@ -420,7 +712,7 @@ def _evaluate_rules(
         )
     )
 
-    # 8. FLAG_LOW_SOLIDITY: Solidity < 20% (-15% limit haircut)
+    # 14. FLAG_LOW_SOLIDITY
     low_sol_triggered = ratios.solidity_pct < 20.0
     rules.append(
         RuleEvaluation(
@@ -447,7 +739,7 @@ def _evaluate_rules(
         )
     )
 
-    # 9. FLAG_DISTRESS_ZSCORE: Altman Z'' < 1.10 (-30% limit haircut + MANUAL_REVIEW)
+    # 15. FLAG_DISTRESS_ZSCORE
     distress_z_triggered = ratios.altman_z.z_double_prime < 1.10
     rules.append(
         RuleEvaluation(
@@ -474,7 +766,7 @@ def _evaluate_rules(
         )
     )
 
-    # 10. FLAG_THIN_CASH_BUFFER: Cash (19xx) < 1.5x monthly OPEX (-20% limit haircut)
+    # 16. FLAG_THIN_CASH_BUFFER
     thin_cash_triggered = (
         ratios.cash_to_monthly_opex_ratio is not None
         and ratios.cash_to_monthly_opex_ratio < 1.5
@@ -509,6 +801,160 @@ def _evaluate_rules(
         )
     )
 
+    # 17. FLAG_STALE_BOOKKEEPING (61–150 days since latest #VER -> -15% + MANUAL_REVIEW)
+    stale_soft_triggered = (
+        ledger_age_days is not None
+        and STALE_LEDGER_SOFT_DAYS <= ledger_age_days <= STALE_LEDGER_KO_DAYS
+    )
+    rules.append(
+        RuleEvaluation(
+            code="FLAG_STALE_BOOKKEEPING",
+            category="SOFT_FLAG",
+            triggered=stale_soft_triggered,
+            severity="HIGH",
+            title="Lagging Bookkeeping (61–150 Days Old)",
+            title_sv="Eftersläpande bokföring (61–150 dagar)",
+            rationale_en=(
+                f"Latest #VER voucher ({ver_date_str}) is {ledger_age_days} days old (61–150d window), requiring manual freshness check and -15% limit haircut."
+                if stale_soft_triggered
+                else (
+                    f"Bookkeeping is up to date (latest #VER {ver_date_str}, {ledger_age_days}d old)."
+                    if ledger_age_days is not None and ledger_age_days < STALE_LEDGER_SOFT_DAYS
+                    else f"Latest #VER {ver_date_str} ({ledger_age_days}d old)."
+                    if ledger_age_days is not None
+                    else "No voucher dates available."
+                )
+            ),
+            rationale_sv=(
+                f"Senaste verifikation ({ver_date_str}) är {ledger_age_days} dagar gammal (61–150 dagar), vilket medför -15 % haircut och manuell granskning."
+                if stale_soft_triggered
+                else (
+                    f"Löpande bokföring är aktuell (senaste #VER {ver_date_str}, {ledger_age_days} dagar gammal)."
+                    if ledger_age_days is not None and ledger_age_days < STALE_LEDGER_SOFT_DAYS
+                    else f"Senaste #VER {ver_date_str} ({ledger_age_days} dagar)."
+                    if ledger_age_days is not None
+                    else "Inga verifikationsdatum tillgängliga."
+                )
+            ),
+            bas_accounts=["#VER"],
+            observed_value=(
+                f"{ledger_age_days}d old ({ver_date_str})"
+                if ledger_age_days is not None
+                else "N/A"
+            ),
+            threshold="<= 60 days since latest #VER",
+            haircut_pct=15.0 if stale_soft_triggered else 0.0,
+        )
+    )
+
+    # 18. FLAG_MANUAL_SIE4_UNVERIFIED (MANUAL_SIE4_UPLOAD without PSD2 -> -10% + MANUAL_REVIEW)
+    manual_unverified_triggered = (
+        data_source == "MANUAL_SIE4_UPLOAD" and not psd2_verified
+    )
+    rules.append(
+        RuleEvaluation(
+            code="FLAG_MANUAL_SIE4_UNVERIFIED",
+            category="SOFT_FLAG",
+            triggered=manual_unverified_triggered,
+            severity="MEDIUM",
+            title="Manual SIE4 Upload Without PSD2 Verification",
+            title_sv="Manuell SIE4 utan PSD2-bankverifiering",
+            rationale_en=(
+                "Applicant uploaded a manual SIE4 file instead of live Fortnox OAuth2 without PSD2 Open Banking cash verification (-10% haircut + manual review)."
+                if manual_unverified_triggered
+                else f"Ledger ingestion verified ({data_source}, PSD2 verified={psd2_verified})."
+            ),
+            rationale_sv=(
+                "Sökanden har laddat upp en manuell SIE4-fil utan Fortnox OAuth2 eller PSD2-bankverifiering (-10 % haircut + manuell granskning)."
+                if manual_unverified_triggered
+                else f"Verifierad datakälla ({data_source}, PSD2 verifierad={psd2_verified})."
+            ),
+            bas_accounts=["#SIETYP", "1930", "PSD2"],
+            observed_value=f"{data_source} | PSD2: {'Yes' if psd2_verified else 'No'}",
+            threshold="Fortnox OAuth2 OR PSD2 bank verification",
+            haircut_pct=10.0 if manual_unverified_triggered else 0.0,
+        )
+    )
+
+    # 19. FLAG_CUSTOMER_CONCENTRATION (Top customer > 50% of revenue from AR invoices -> -15%)
+    top_cust_pct = fortnox_ar.top_customer_share_pct if fortnox_ar else 0.0
+    top_cust_name = fortnox_ar.top_customer_name if fortnox_ar else ""
+    conc_triggered = fortnox_ar is not None and top_cust_pct > 50.0
+    rules.append(
+        RuleEvaluation(
+            code="FLAG_CUSTOMER_CONCENTRATION",
+            category="SOFT_FLAG",
+            triggered=conc_triggered,
+            severity="HIGH",
+            title="High Customer Concentration (> 50% Revenue)",
+            title_sv="Hög kundkoncentration (> 50 % av omsättning)",
+            rationale_en=(
+                f"Fortnox /3/invoices AR analysis shows top customer ({top_cust_name or 'Single Debtor'}) represents "
+                f"{top_cust_pct:.1f}% of revenue (> 50% concentration ceiling), applying -15% haircut."
+                if conc_triggered
+                else (
+                    f"Diversified AR customer base: largest customer is {top_cust_pct:.1f}% (<= 50% limit)."
+                    if fortnox_ar
+                    else "No AR customer concentration data provided."
+                )
+            ),
+            rationale_sv=(
+                f"Fakturaanalys (/3/invoices) visar att största kunden ({top_cust_name or 'Enskild kund'}) står för "
+                f"{top_cust_pct:.1f} % av omsättningen (> 50 %), vilket ger -15 % haircut."
+                if conc_triggered
+                else (
+                    f"God kundspridning i kundreskontran: största kund utgör {top_cust_pct:.1f} % (<= 50 %)."
+                    if fortnox_ar
+                    else "Ingen kundkoncentrationsdata inläst."
+                )
+            ),
+            bas_accounts=["1510", "3000-3799", "/3/invoices"],
+            observed_value=(
+                f"Top customer: {top_cust_pct:.1f}% ({top_cust_name})"
+                if fortnox_ar
+                else "Not queried"
+            ),
+            threshold="<= 50.0% top customer share",
+            haircut_pct=15.0 if conc_triggered else 0.0,
+        )
+    )
+
+    # 20. FLAG_YOUNG_COMPANY (Company age < 12 months -> -20% + MANUAL_REVIEW)
+    age_months = bureau.company_age_months if bureau else None
+    young_triggered = age_months is not None and age_months < 12
+    rules.append(
+        RuleEvaluation(
+            code="FLAG_YOUNG_COMPANY",
+            category="SOFT_FLAG",
+            triggered=young_triggered,
+            severity="HIGH",
+            title="Young Operating History (< 12 Months)",
+            title_sv="Kort verksamhetshistorik (< 12 månader)",
+            rationale_en=(
+                f"Company operating age per Bolagsverket is {age_months} months (< 12-month policy maturity), applying -20% haircut and manual review."
+                if young_triggered
+                else (
+                    f"Established operating history: {age_months} months (>= 12-month minimum)."
+                    if age_months is not None
+                    else "Company age not queried."
+                )
+            ),
+            rationale_sv=(
+                f"Bolagets ålder enligt Bolagsverket är endast {age_months} månader (< 12 månader), vilket medför -20 % haircut och manuell granskning."
+                if young_triggered
+                else (
+                    f"Etablerad bolagshistorik: {age_months} månader (>= 12 månader)."
+                    if age_months is not None
+                    else "Bolagsålder ej inhämtad."
+                )
+            ),
+            bas_accounts=["Bolagsverket"],
+            observed_value=f"{age_months} months" if age_months is not None else "Not queried",
+            threshold=">= 12 months operating history",
+            haircut_pct=20.0 if young_triggered else 0.0,
+        )
+    )
+
     return rules
 
 
@@ -532,49 +978,45 @@ def _compute_grade_and_score(
     if hard_stops:
         return "D", 0.0
 
-    # Concave institutional credit scoring bands (max 100 pts):
-    # - Solidity (0..25 pts)
     sol_pts = _interp_piecewise(
         ratios.solidity_pct,
         [(0.0, 0.0), (15.0, 9.0), (25.0, 15.0), (45.0, 21.0), (65.0, 25.0)],
     )
-    # - Quick Ratio / Kassalikviditet (0..25 pts)
     qr_val = ratios.quick_ratio_pct if ratios.quick_ratio_pct is not None else 250.0
     qr_pts = _interp_piecewise(
         qr_val,
         [(0.0, 0.0), (70.0, 9.0), (100.0, 14.5), (180.0, 21.0), (300.0, 25.0)],
     )
-    # - Altman Z''-Score (0..25 pts)
     z_pts = _interp_piecewise(
         ratios.altman_z.z_double_prime,
         [(0.0, 0.0), (1.10, 8.0), (2.60, 17.5), (4.50, 22.5), (6.00, 25.0)],
     )
-    # - Operating Profitability / EBITDA margin (0..12 pts)
     ebitda_m = ratios.ebitda_margin_pct if ratios.ebitda_margin_pct is not None else 0.0
     prof_pts = _interp_piecewise(
         ebitda_m,
         [(0.0, 0.0), (4.0, 5.5), (10.0, 9.5), (18.0, 12.0)],
     )
-    # - Interest Coverage Ratio (0..8 pts)
-    icr_val = ratios.interest_coverage_ratio if ratios.interest_coverage_ratio is not None else 10.0
+    icr_val = (
+        ratios.interest_coverage_ratio if ratios.interest_coverage_ratio is not None else 10.0
+    )
     icr_pts = _interp_piecewise(
         icr_val,
         [(0.0, 0.0), (1.5, 4.0), (3.5, 6.2), (8.0, 8.0)],
     )
-    # - Cash Buffer vs Monthly OPEX (0..5 pts)
-    cb_val = ratios.cash_to_monthly_opex_ratio if ratios.cash_to_monthly_opex_ratio is not None else 3.5
+    cb_val = (
+        ratios.cash_to_monthly_opex_ratio
+        if ratios.cash_to_monthly_opex_ratio is not None
+        else 3.5
+    )
     cb_pts = _interp_piecewise(
         cb_val,
         [(0.0, 0.0), (1.0, 2.2), (1.5, 3.5), (3.5, 5.0)],
     )
 
     raw_score = sol_pts + qr_pts + z_pts + prof_pts + icr_pts + cb_pts
-
-    # Deduct for triggered soft flags (4.5 pts per HIGH flag, 2.5 pts per MEDIUM flag)
     penalty = sum(4.5 if f.severity == "HIGH" else 2.5 for f in soft_flags)
     score = round(max(0.0, min(100.0, raw_score - penalty)), 1)
 
-    # Strict AAA requires fortress fundamentals & 0 soft flags
     if (
         not soft_flags
         and score >= 95.0
@@ -592,35 +1034,120 @@ def _compute_grade_and_score(
     return "C", score
 
 
+def _compute_product_base_capacity(
+    *,
+    product_type: ProductType,
+    statements: FinancialStatements,
+    ratios: CreditRatios,
+    verified_cash: float,
+    overdue_60d_ar_sek: float,
+    effective_policy_max: float,
+) -> tuple[float, str, str]:
+    """Compute product-specific Base Capacity, binding constraint label, and transparent formula trace."""
+    bs = statements.balance_sheet
+    pl = statements.income_statement
+    months = max(statements.months_covered, 1.0)
+    mo_rev = max(ratios.monthly_avg_revenue, 0.0)
+    adj_eq = max(bs.adjusted_equity, 0.0)
+
+    if product_type == "INVOICE_CREDIT":
+        eligible_ar = round(max(bs.accounts_receivable - max(overdue_60d_ar_sek, 0.0), 0.0), 2)
+        ar_cap = round(0.75 * eligible_ar, 2)
+        rev_cap = round(0.50 * mo_rev, 2)
+        eq_cap = round(0.60 * adj_eq, 2)
+        candidates = [
+            ("75% of Eligible AR 1510 (excl. >60d overdue)", ar_cap),
+            ("50% of Monthly Avg Revenue (3000-3799)", rev_cap),
+            ("60% of Adjusted Equity (2080-2199)", eq_cap),
+            (f"Policy Maximum Cap ({_fmt_sek(effective_policy_max)})", effective_policy_max),
+        ]
+        binding_label, base_capacity = min(candidates, key=lambda x: x[1])
+        trace = (
+            f"[Fakturakredit] min(75% Eligible AR={_fmt_sek(ar_cap)}, 50% Mo.Rev={_fmt_sek(rev_cap)}, "
+            f"60% Adj.Eq={_fmt_sek(eq_cap)}, Policy Cap={_fmt_sek(effective_policy_max)}) "
+            f"-> bound by {binding_label}."
+        )
+    elif product_type == "CREDIT_LINE":
+        monthly_ebitda = round(max((pl.ebitda * (12.0 / months)) / 12.0, 0.0), 2)
+        rev_cap = round(0.35 * mo_rev, 2)
+        eq_cap = round(0.50 * adj_eq, 2)
+        ebitda_cap = round(2.5 * monthly_ebitda, 2)
+        candidates = [
+            ("35% of Monthly Avg Revenue (3000-3799)", rev_cap),
+            ("50% of Adjusted Equity (2080-2199)", eq_cap),
+            ("2.5x Monthly Annualized EBITDA", ebitda_cap),
+            (f"Policy Maximum Cap ({_fmt_sek(effective_policy_max)})", effective_policy_max),
+        ]
+        binding_label, base_capacity = min(candidates, key=lambda x: x[1])
+        trace = (
+            f"[Rörelsekredit] min(35% Mo.Rev={_fmt_sek(rev_cap)}, 50% Adj.Eq={_fmt_sek(eq_cap)}, "
+            f"2.5x Mo.EBITDA={_fmt_sek(ebitda_cap)}, Policy Cap={_fmt_sek(effective_policy_max)}) "
+            f"-> bound by {binding_label}."
+        )
+    else:
+        # CORPORATE_CARD (Företagskort)
+        rev_cap = round(0.25 * mo_rev, 2)
+        cash_cap = round(0.35 * max(verified_cash, 0.0), 2)
+        eq_cap = round(0.40 * adj_eq, 2)
+        candidates = [
+            ("25% of Monthly Avg Revenue (3000-3799)", rev_cap),
+            ("35% of Verified Cash & Bank (1900-1999)", cash_cap),
+            ("40% of Adjusted Equity (2080-2199)", eq_cap),
+            (f"Policy Maximum Cap ({_fmt_sek(effective_policy_max)})", effective_policy_max),
+        ]
+        binding_label, base_capacity = min(candidates, key=lambda x: x[1])
+        trace = (
+            f"[Företagskort] min(25% Mo.Rev={_fmt_sek(rev_cap)}, 35% Verified Cash={_fmt_sek(cash_cap)}, "
+            f"40% Adj.Eq={_fmt_sek(eq_cap)}, Policy Cap={_fmt_sek(effective_policy_max)}) "
+            f"-> bound by {binding_label}."
+        )
+
+    return round(max(base_capacity, 0.0), 2), binding_label, trace
+
+
 def evaluate_underwriting(
     statements: FinancialStatements,
     *,
     encoding_detected: str = "cp437",
+    sie4_sha256: str = "",
     total_vouchers: int = 0,
     unbalanced_vouchers: int = 0,
     max_voucher_diff: float = 0.0,
     parsing_anomalies: list[ParsingAnomaly] | None = None,
-    data_source: Literal[
-        "FILE_UPLOAD",
-        "FORTNOX_LIVE",
-        "FORTNOX_SANDBOX",
-        "DEMO_FIXTURE",
-        "SIMULATION",
-    ] = "FILE_UPLOAD",
+    data_source: DataSourceType = "FILE_UPLOAD",
     source_filename: str | None = None,
+    product_type: ProductType = "CORPORATE_CARD",
+    verification_bundle: VerificationBundle | None = None,
     stress_params: StressParameters | None = None,
+    as_of_date: date | None = None,
     audit_id: str | None = None,
 ) -> UnderwritingDecision:
-    """Execute the full deterministic underwriting policy and build the limit waterfall."""
+    """Execute the full deterministic underwriting policy and build the product-specific limit waterfall."""
     stress = stress_params or StressParameters()
     effective_statements = apply_stress_to_statements(statements, stress)
-    ratios = compute_credit_ratios(effective_statements)
+
+    psd2 = verification_bundle.psd2 if verification_bundle else None
+    fortnox_ar = verification_bundle.fortnox_ar if verification_bundle else None
+    psd2_verified = psd2 is not None
+    overdue_60d = fortnox_ar.overdue_60d_ar_sek if fortnox_ar else 0.0
+
+    ratios = compute_credit_ratios(effective_statements, overdue_60d_ar_sek=overdue_60d)
+
+    cash_recon = reconcile_psd2_vs_bas1930(effective_statements.cash_1930_balance, psd2)
+    ledger_age_days = compute_ledger_age_days(
+        effective_statements.latest_voucher_date, as_of_date=as_of_date
+    )
 
     rules = _evaluate_rules(
         statements=effective_statements,
         ratios=ratios,
         unbalanced_vouchers=unbalanced_vouchers,
         max_voucher_diff=max_voucher_diff,
+        data_source=data_source,
+        psd2_verified=psd2_verified,
+        cash_recon=cash_recon,
+        verification=verification_bundle,
+        ledger_age_days=ledger_age_days,
     )
 
     hard_stops = [r for r in rules if r.category == "HARD_STOP" and r.triggered]
@@ -630,11 +1157,10 @@ def evaluate_underwriting(
     risk_grade, risk_score = _compute_grade_and_score(ratios, hard_stops, soft_flags)
     grade_multiplier = GRADE_MULTIPLIERS[risk_grade]
 
-    # Verdict logic
     if hard_stops:
         verdict: Literal["APPROVED", "MANUAL_REVIEW", "DECLINED"] = "DECLINED"
     elif (
-        any(f.code == "FLAG_DISTRESS_ZSCORE" for f in soft_flags)
+        any(f.code in MANUAL_REVIEW_FORCING_FLAGS for f in soft_flags)
         or len(severe_soft_flags) >= 2
         or len(soft_flags) >= 2
         or risk_grade == "C"
@@ -643,28 +1169,27 @@ def evaluate_underwriting(
     else:
         verdict = "APPROVED"
 
-    # Effective Policy Cap
     effective_policy_max = round(
         max(0.0, stress.policy_max_limit_sek * (stress.policy_cap_pct / 100.0)), 2
     )
 
-    # ------------------------------------------------------------------
-    # Corporate Card Monthly Limit Formula & Transparent Waterfall
-    # Base Capacity = min(0.25 * Monthly_Rev, 0.35 * Cash, 0.40 * max(Adj_Equity, 0), Policy_Max)
-    # ------------------------------------------------------------------
     bs = effective_statements.balance_sheet
-    rev_cap = round(0.25 * max(ratios.monthly_avg_revenue, 0.0), 2)
-    cash_cap = round(0.35 * max(bs.cash_and_bank, 0.0), 2)
-    eq_cap = round(0.40 * max(bs.adjusted_equity, 0.0), 2)
+    verified_cash = (
+        min(max(bs.cash_and_bank, 0.0), max(psd2.verified_balance_sek, 0.0))
+        if psd2 is not None
+        else max(bs.cash_and_bank, 0.0)
+    )
 
-    candidates = [
-        ("25% of Monthly Avg Revenue (3000-3799)", rev_cap),
-        ("35% of Cash & Bank (1900-1999)", cash_cap),
-        ("40% of Adjusted Equity (2080-2199)", eq_cap),
-        (f"Policy Maximum Cap ({_fmt_sek(effective_policy_max)})", effective_policy_max),
-    ]
-    binding_label, base_capacity = min(candidates, key=lambda x: x[1])
-    base_capacity = round(max(base_capacity, 0.0), 2)
+    base_capacity, binding_label, base_trace = _compute_product_base_capacity(
+        product_type=product_type,
+        statements=effective_statements,
+        ratios=ratios,
+        verified_cash=verified_cash,
+        overdue_60d_ar_sek=overdue_60d,
+        effective_policy_max=effective_policy_max,
+    )
+
+    formula_en, formula_sv = PRODUCT_FORMULA_DESCRIPTIONS[product_type]
 
     waterfall: list[LimitWaterfallStep] = []
     step_idx = 1
@@ -672,16 +1197,12 @@ def evaluate_underwriting(
     waterfall.append(
         LimitWaterfallStep(
             step_index=step_idx,
-            label="Base Card Capacity",
-            rule_code="BASE_CAPACITY",
+            label=f"Base Capacity ({product_type.replace('_', ' ').title()})",
+            rule_code=f"BASE_CAPACITY_{product_type}",
             adjustment_pct=None,
             delta_sek=base_capacity,
             running_limit_sek=base_capacity,
-            explanation=(
-                f"min(25% Rev={_fmt_sek(rev_cap)}, 35% Cash={_fmt_sek(cash_cap)}, "
-                f"40% Adj.Eq={_fmt_sek(eq_cap)}, Policy Cap={_fmt_sek(effective_policy_max)}) "
-                f"-> bound by {binding_label}."
-            ),
+            explanation=base_trace,
         )
     )
     step_idx += 1
@@ -704,7 +1225,6 @@ def evaluate_underwriting(
         )
         final_limit_sek = 0
     else:
-        # Apply Risk Grade Multiplier
         after_grade = round(running * grade_multiplier, 2)
         grade_delta = round(after_grade - running, 2)
         waterfall.append(
@@ -721,7 +1241,6 @@ def evaluate_underwriting(
         running = after_grade
         step_idx += 1
 
-        # Apply each triggered Soft Flag haircut transparently
         for flag in soft_flags:
             if flag.haircut_pct <= 0.0:
                 continue
@@ -741,7 +1260,6 @@ def evaluate_underwriting(
             running = after_flag
             step_idx += 1
 
-        # Round down to nearest 5,000 SEK increment
         rounded_limit = int(
             math.floor(max(running, 0.0) / LIMIT_ROUNDING_INCREMENT_SEK)
             * LIMIT_ROUNDING_INCREMENT_SEK
@@ -755,15 +1273,24 @@ def evaluate_underwriting(
                 adjustment_pct=None,
                 delta_sek=round_delta,
                 running_limit_sek=float(rounded_limit),
-                explanation="Final recommended monthly corporate card limit rounded down to nearest 5,000 SEK increment.",
+                explanation="Final recommended monthly credit limit rounded down to nearest 5,000 SEK increment.",
             )
         )
         final_limit_sek = rounded_limit
 
+    verification_hash = compute_verification_snapshot_hash(verification_bundle)
+
     return UnderwritingDecision(
         audit_id=audit_id or str(uuid4()),
         created_at=datetime.now(timezone.utc).isoformat(),
+        policy_version=POLICY_VERSION,
+        sie4_sha256=sie4_sha256,
+        verification_snapshot_hash=verification_hash,
+        product_type=product_type,
+        product_formula_en=formula_en,
+        product_formula_sv=formula_sv,
         data_source=data_source,
+        psd2_verified=psd2_verified,
         source_filename=source_filename,
         verdict=verdict,
         risk_grade=risk_grade,
@@ -777,7 +1304,11 @@ def evaluate_underwriting(
         total_vouchers=total_vouchers,
         unbalanced_vouchers=unbalanced_vouchers,
         max_voucher_diff=max_voucher_diff,
+        ledger_latest_voucher_date=effective_statements.latest_voucher_date,
+        ledger_age_days=ledger_age_days,
         parsing_anomalies=parsing_anomalies or [],
+        cash_reconciliation=cash_recon,
+        verification_bundle=verification_bundle,
         statements=effective_statements,
         ratios=ratios,
         rules=rules,
@@ -791,26 +1322,27 @@ def evaluate_underwriting(
 def underwrite_sie_data(
     sie: SIEData,
     *,
-    data_source: Literal[
-        "FILE_UPLOAD",
-        "FORTNOX_LIVE",
-        "FORTNOX_SANDBOX",
-        "DEMO_FIXTURE",
-        "SIMULATION",
-    ] = "FILE_UPLOAD",
+    data_source: DataSourceType = "FILE_UPLOAD",
     source_filename: str | None = None,
+    product_type: ProductType = "CORPORATE_CARD",
+    verification_bundle: VerificationBundle | None = None,
     stress_params: StressParameters | None = None,
+    as_of_date: date | None = None,
 ) -> UnderwritingDecision:
     """End-to-end deterministic pipeline: SIEData -> BAS Statements -> Ratios -> UnderwritingDecision."""
     statements = map_sie_to_statements(sie)
     return evaluate_underwriting(
         statements=statements,
         encoding_detected=sie.encoding_detected,
+        sie4_sha256=sie.sie4_sha256,
         total_vouchers=sie.total_vouchers,
         unbalanced_vouchers=sie.unbalanced_vouchers,
         max_voucher_diff=sie.max_voucher_diff,
         parsing_anomalies=sie.anomalies,
         data_source=data_source,
         source_filename=source_filename,
+        product_type=product_type,
+        verification_bundle=verification_bundle,
         stress_params=stress_params,
+        as_of_date=as_of_date,
     )
